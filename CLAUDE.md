@@ -1060,6 +1060,46 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   /api/data), `test-brand-fit-e2e.js` (real handlers, throwaway Postgres:
   `E2E_DATABASE_URL=$(bash scripts/e2e-postgres.sh) node scripts/test-brand-fit-e2e.js`); GitHub Actions
   **Brand Fit** runs them.
+- **Outreach → LinkedIn: the row of days** (Leo, Dec 1 2026: "a button on this tab to toggle between days. I should be
+  able to click on Tuesday, Wednesday, or Thursday of this week or of next week, or whatever, to see what people are going
+  out and what brands are going out"; he said to ask if needed — Claude chose: **look only**, the day's own picks shown
+  like the Schedule shows them, days gone by included). A row of day buttons under the Today / All targets chips
+  (`#oq-days`, `OQD` / `oqd*` in app.html, `.oqd` CSS; `mode` is now `today` | `all` | `day`, the day in `OQD.day`): **This
+  week** and **Next week** (Mon–Sun, New York; a week wraps as one group, `.oqd-g`), a button per sending day — an extra
+  day Leo opened too, a day he took off as a dashed "Day off" that isn't a button, and "Later" for a day planned past next
+  week. Each says what it holds: a day gone by "33 invited · 12 brands", today "8 sent · 12 to send" (the live list's own
+  numbers, `OQD.live`, set by `oqRenderRail`), a coming day "35 people · 13 brands" with an amber "3 wait" when planned
+  brands are past the day's room, or "Nothing planned yet". **Today's button = the live list** (mode `today`, unchanged —
+  it's in the row only when today is a sending day; the Today chip is always there). **A coming day** replaces the list
+  (`oqRenderDay`): "Going out Wed Dec 2 — Best fit day · 35 of 35 people · 10 brands", then a card per brand in the order
+  they go (`oqdCard`: name → brand page, Reached tag, category, contacts label, **From <day>** when carried, "3 going")
+  with **every person** (`oqdPerson`: name → the brand page at them, title, **Profile ↗** or a **Find on LinkedIn ↗**
+  people search); the day's own picks are tagged **Best fit · may change** and named in a blue line; planned brands past
+  the day's 35 sit under **Waiting** (who, and the day they move to — or "the rest of its first outreach … or it rests");
+  planned brands nobody can go at sit under **Planned, but won't go out** with the Schedule's reason; a week-list day and
+  a day LinkedIn's week cuts short say so. **A day gone by**: "Went out Tue Dec 1 · 33 invited · 12 brands", each person
+  with what became of the invite (Invited / Accepted ✓ / Replied ✓ / Withdrawn since …). The rail's card follows the day
+  (`oqdRailHtml`: n of cap going, brands, waiting, won't go, open spots). While a day is open the add box, Brands not
+  reached yet, Fill and Cap to top 3 are away (`#outreach.oq-dayview`) — they're today's. **Nothing is queued, sent or
+  moved from a day view**; **Change this day →** opens Week plan with that day picked (`WP.day`; a Later day → the
+  Schedule). The picked day survives a refresh and Back from a brand page; one that has gone (a new week) or become today
+  falls back to the live list. Data = **`getOutreachDays({ since })`** (read-only — a `get…` read, never a ClaudeAction;
+  rules pure in `src/lib/outreach-days.ts`: `rowDays`, `comingDay`, `pastDay`, `findContact`): a coming day **is the
+  Schedule's own answer** — it calls `getOutreachPlan` with two server-only options (`__` arguments never come from the
+  wire): `__full` names everyone going at a brand (a card's first six otherwise, `nameMax`) and `__weeks` also works out
+  this week's and next week's sending days the Schedule has no column for (`moreDays`, built **after** its own days by the
+  same `buildDay`, so the Schedule's days read the same with or without them; never written to `outreachShownDays` /
+  `outreachDayRows`). So the two tabs can't disagree on who goes, who waits or why not; a person's link is found on the
+  brand's own contacts by name, the title deciding between two of a name (no match = no link, never a guess). A day gone
+  by = invites dated that New York day (`sentByCompany`'s rule: any status since), this week only; a non-sending day with
+  sends shows too. The reply carries the Schedule's `stamp` (`scheduleStamp`): the page sends it back and gets
+  `{ unchanged }`, so every `loadOutreach` can ask without a recompute. A site without the read (an older deploy, a
+  test's fake) shows no row. Tests: `node scripts/test-outreach-days.mjs`, `NODE_PATH=$(npm root -g) node
+  scripts/test-outreach-days.js` (page; `SHOTS=<dir>` saves screenshots), `E2E_DATABASE_URL=$(bash scripts/e2e-postgres.sh)
+  node scripts/test-outreach-days-e2e.js` (real handlers; it follows the real weekday — `E2E_SHIFT_DAYS=n` runs the local
+  server n days on through `scripts/e2e-clock.js`, e.g. 2 from a Monday to see a day gone by and today as a sending day).
+  **Not built** (ask Leo before adding): changing a coming day from here (add / take off / move), and a copy of a coming
+  day's people for Zach.
 - **Outreach lists** (Leo, Sep 2026: "the list i have planned out so i can send to zach for approval" +
   "a list of companies and the number of people i reached"): **Plan for Zach** / **What went out** buttons
   on Outreach → LinkedIn's header and the Schedule's top row open one window (`olOpen`, `ol*` in app.html)

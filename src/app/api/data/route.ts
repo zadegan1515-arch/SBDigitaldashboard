@@ -94,7 +94,7 @@ import { actionText, argsBrief, readCommit, isReadAction, type DayCommit } from 
 import { findLinkedInPeople, logLinkedInPerson, undoLinkedInLog, checkNewPerson } from '@/lib/li-log-db'
 import { isLogStage } from '@/lib/li-log'
 import { rollWindow, findUnsent, planCarry, carryOrder, carryTimes, carryMisses, splitMissed, missesBefore, DROP_HOLD_DAYS, type Unsent, type CarryFacts, type CarryTier, type Moved, type DropOne } from '@/lib/carry'
-import { BANK_KEY, bankSize, cleanBank, addToBank, removeFromBank, putBack, handSpent, composeBank, planWeeks, weekRooms, spreadWeek, seeded, type BankState, type BankCand } from '@/lib/week-bank'
+import { BANK_KEY, bankSize, cleanBank, addToBank, removeFromBank, putBack, handSpent, composeBank, planWeeks, weekStart as weekStartKey, weekRooms, spreadWeek, seeded, type BankState, type BankCand } from '@/lib/week-bank'
 import { reachAgainOf, AGAIN_FROM_DAYS, AGAIN_DUE_DAYS, type Again } from '@/lib/reach-again'
 import { personWhere, basedAbroad } from '@/lib/abroad'
 import { workNeed, dueDays } from '@/lib/planned-first'
@@ -117,6 +117,7 @@ import { queueGate, giantOf, sittingOf, secondTryOf, nyDayKey, STALE_INVITE_DAYS
 import { sortToday, compareTodayBrands } from '@/lib/today-order'
 import { PLAN_BRAND_SELECT, SENT_EMAIL, loadPlanBrands, type PlanBrand } from '@/lib/plan-brands'
 import { parseSkipDays, dayMoveShape, undoDayMove, type SkipLog } from '@/lib/skip-day'
+import { rowDays, comingDay, pastDay, findContact, type PlanPerson, type DayPerson, type SchedDay, type SentRow } from '@/lib/outreach-days'
 import { CHOSEN_KEY, readChosenIds, noteChosenIds } from '@/lib/chosen'
 import { stopIndex, stoppedMatch, stopWords, stopKeys } from '@/lib/do-not-contact'
 import { sortRemoval, removalSig, readRemovalLog, alreadyBack, emailIsHistory, type RemoveRow, type Removed, type RemovalLog } from '@/lib/remove-people'
@@ -10318,7 +10319,13 @@ const handlers: Record<string, Handler> = {
   // suggest: each day with open spots carries its Fill box's suggestions
   // (suggestionsFor, the same answer suggestForDay gives), so a click is
   // one trip, not three (one-request-per-click); hideSmall as there.
-  async getOutreachPlan({ __roster, since, suggest = false, hideSmall = false }: any = {}) {
+  async getOutreachPlan({ __roster, __weeks = false, __full = false, since, suggest = false, hideSmall = false }: any = {}) {
+    // The server's own options (getOutreachDays — the LinkedIn tab's row of
+    // days): __full names everyone going at a brand, not the first six a
+    // card shows; __weeks also works out the sending days of this week and
+    // next that the Schedule has no column for (`moreDays`, after its own
+    // days, so those read exactly as the Schedule shows them).
+    const nameMax = __full ? 60 : 6
     // (Not for planWeek's own read: only the page sends it back.)
     const stamp = Array.isArray(__roster) ? '' : await scheduleStamp()
     if (since && String(since) === stamp) return { unchanged: true, stamp }
@@ -10494,7 +10501,7 @@ const handlers: Record<string, Handler> = {
         const sentNow = isToday ? b.targets.filter(t => t.sentAt && t.sentAt >= startToday) : []
         if (sentNow.length) {
           return { ...base, giant: g.reason === 'giant', state: 'sent', going: 0, sentToday: sentNow.length, pendingQueue: false,
-            people: sentNow.slice(0, 6).map(personOf), reason: null, reasonText: null }
+            people: sentNow.slice(0, nameMax).map(personOf), reason: null, reasonText: null }
         }
         return { ...base, giant: g.reason === 'giant', state: 'blocked', going: 0, sentToday: 0, pendingQueue: false,
           people: [] as PreviewPerson[], reason: g.reason, reasonText: reasonText(g.reason, reasonCtx(b, q)) }
@@ -10513,16 +10520,16 @@ const handlers: Record<string, Handler> = {
           const adds = Math.max(0, p.people.length - stamped.length)
           if (adds > 0) {
             return { ...base, state: 'going', going: p.people.length, sentToday: sent.length, pendingQueue: true,
-              pendingAdds: adds, stampedNow: stamped.length, people: p.people.slice(0, 6), reason: null, reasonText: null }
+              pendingAdds: adds, stampedNow: stamped.length, people: p.people.slice(0, nameMax), reason: null, reasonText: null }
           }
         }
         if (stamped.length) {
           return { ...base, state: 'going', going: stamped.length, sentToday: sent.length, pendingQueue: false,
-            people: stamped.slice(0, 6).map(personOf), reason: null, reasonText: null }
+            people: stamped.slice(0, nameMax).map(personOf), reason: null, reasonText: null }
         }
         if (sent.length) {
           return { ...base, state: 'sent', going: 0, sentToday: sent.length, pendingQueue: false,
-            people: sent.slice(0, 6).map(personOf), reason: null, reasonText: null }
+            people: sent.slice(0, nameMax).map(personOf), reason: null, reasonText: null }
         }
         // Opened today already, and everyone it put in the list was left
         // out since (Leave out, shelved): queuePlannedToday never tops it up
@@ -10538,7 +10545,7 @@ const handlers: Record<string, Handler> = {
         const p = previewBrandPicks(b, { forToday: true, dayStart })
         if (p.people.length) {
           return { ...base, state: 'going', going: p.people.length, sentToday: 0, pendingQueue: true,
-            people: p.people.slice(0, 6), reason: null, reasonText: null }
+            people: p.people.slice(0, nameMax), reason: null, reasonText: null }
         }
         return { ...base, state: 'blocked', going: 0, sentToday: 0, pendingQueue: false,
           people: [] as PreviewPerson[], reason: p.reason, reasonText: reasonText(p.reason, reasonCtx(b, q)) }
@@ -10546,7 +10553,7 @@ const handlers: Record<string, Handler> = {
       const p = previewBrandPicks(b, { forToday: false, dayStart, day: key })
       return {
         ...base, state: p.people.length ? 'going' : 'blocked', going: p.people.length, sentToday: 0,
-        pendingQueue: false, people: p.people.slice(0, 6),
+        pendingQueue: false, people: p.people.slice(0, nameMax),
         reason: p.reason, reasonText: reasonText(p.reason, reasonCtx(b, q)),
       }
     }
@@ -10605,7 +10612,7 @@ const handlers: Record<string, Handler> = {
     const sentCount = new Map<string, number>()
     for (const [k, list] of Object.entries(sentByDay)) sentCount.set(k, list.length)
     const weekCounts = new Map(sentCount)
-    const days = dayList.map(({ key }) => {
+    const buildDay = ({ key }: { key: string }) => {
       // Not "the first row" any more: on a Monday or Friday none of the
       // planned days is today, and today's queue must not be charged
       // against Tuesday.
@@ -10790,13 +10797,13 @@ const handlers: Record<string, Handler> = {
       for (const t of alreadyIn) {
         const r = rowFor(t.brand, true)
         r.going += 1
-        if (r.people.length < 6) r.people.push(personOf(t))
+        if (r.people.length < nameMax) r.people.push(personOf(t))
       }
       for (const { g, n, later } of goingNow) {
         const r = rowFor(g.brand, false)
         r.going += n
         for (const p of g.people.slice(0, n)) {
-          if (r.people.length >= 6) break
+          if (r.people.length >= nameMax) break
           if (!r.people.some(x => x.name === p.name)) r.people.push(p)
         }
         // Only a partial fill leaves anyone for next time.
@@ -10871,7 +10878,18 @@ const handlers: Record<string, Handler> = {
         // No "missing" list any more: the day's Fill box asks
         // suggestForDay, which can draw on any category.
       }
-    })
+    }
+    const days = dayList.map(buildDay)
+    // The LinkedIn tab's row of days (getOutreachDays): this week's and next
+    // week's sending days the Schedule doesn't show — nothing is planned on
+    // them, so all they hold is what the day would pick by itself. Worked out
+    // after the Schedule's own days, which therefore read the same with or
+    // without them; never written to the settings below.
+    const shownKeys = new Set(dayList.map(d => d.key))
+    const moreDays = __weeks
+      ? planWeeks(todayKey, k => isSendingKey(k, extras)).flatMap(w => w.days)
+          .filter(k => !shownKeys.has(k)).sort().map(key => buildDay({ key }))
+      : []
 
     const past = Array.from({ length: 7 }, (_, i) => {
       const key = localDayKey(new Date(startToday.getTime() - (i + 1) * 864e5))
@@ -10884,7 +10902,7 @@ const handlers: Record<string, Handler> = {
     // asking again. Every brand's used to ride along (~70% of the reply;
     // trim-response); the tiles below work theirs out where they count.
     const onScreen = new Set<string>(carryLive.map(b => b.id))
-    for (const d of days) {
+    for (const d of [...days, ...moreDays]) {
       for (const p of d.pinned) onScreen.add(p.id)
       for (const r of d.brands) onScreen.add(r.id)
       for (const o of d.overflow) onScreen.add(o.id)
@@ -11012,6 +11030,7 @@ const handlers: Record<string, Handler> = {
     return {
       stamp,
       plan, brands, today: localDayKey(), days, past,
+      ...(__weeks ? { moreDays } : {}),
       linkedinWeek, planWeekLast, themeUndo,
       // Leo's category priority (Top / Middle / Low / Skip): the day
       // menus list categories in this order.
@@ -11032,6 +11051,108 @@ const handlers: Record<string, Handler> = {
       // its Giants switch.
       queueRules: { giantsOn: q.giantsOn, giantsHeld, giantsOk: q.giantOk.size, restDays: REST_DAYS, passDays: PASS_DAYS },
     }
+  },
+
+  // Outreach → LinkedIn's row of days (Leo, Dec 1 2026: "a button on this
+  // tab to toggle between days. I should be able to click on Tuesday,
+  // Wednesday, or Thursday of this week or of next week, or whatever, to see
+  // what people are going out and what brands are going out"). Read-only.
+  // This week's and next week's sending days (src/lib/outreach-days.ts):
+  //   a day gone by   who was invited, by brand in the order they went
+  //                   (sentByCompany's rule: invites dated that New York day,
+  //                   whatever became of them since);
+  //   today           a count only — the tab's own list is the live queue;
+  //   a coming day    every brand it would send and each person by name,
+  //                   title and LinkedIn link.
+  // A coming day is the Schedule's own answer for it (getOutreachPlan — the
+  // cards planned on it and the day's own picks, the room, who waits, why a
+  // brand won't go), with everyone named instead of a card's first six, so
+  // the two tabs never disagree; a day the Schedule has no column for yet
+  // (nothing planned on it) is worked out the same way after its days.
+  // `since` = the page's last stamp → { unchanged }.
+  async getOutreachDays({ since }: any = {}) {
+    const stamp = await scheduleStamp()
+    if (since && String(since) === stamp) return { unchanged: true, stamp }
+    // The plan first, so the morning roll has landed before the roster is
+    // read (getOutreachPlan's own order).
+    await readPlan()
+    const [roster, extras] = await Promise.all([loadPlanBrands(prisma), readExtraDays()])
+    const cur: any = await (handlers.getOutreachPlan as Handler)({ __roster: roster, __weeks: true, __full: true })
+    const today = localDayKey()
+    const sched = new Map<string, SchedDay>(
+      ([...(cur.days ?? []), ...(cur.moreDays ?? [])] as SchedDay[]).map(d => [d.date, d]))
+
+    // Invites dated in this week's days gone by.
+    const weekFrom = weekStartKey(today)
+    const sentRows = weekFrom < today
+      ? await prisma.target.findMany({
+          where: { sentAt: { gte: dayStartOf(weekFrom), lt: startOfLocalDay() } },
+          orderBy: { sentAt: 'asc' },
+          select: {
+            status: true, sentAt: true, brandId: true, contactId: true,
+            brand: { select: { name: true, category: true } },
+            contact: { select: { name: true, title: true, linkedinUrl: true } },
+          },
+        })
+      : []
+    const sentBy = new Map<string, SentRow[]>()
+    for (const t of sentRows) {
+      const k = localDayKey(t.sentAt!)
+      const list = sentBy.get(k) ?? []
+      list.push({
+        brandId: t.brandId, brandName: t.brand.name, category: t.brand.category,
+        contactId: t.contactId, name: t.contact.name, title: t.contact.title, linkedinUrl: t.contact.linkedinUrl,
+        status: t.status,
+      })
+      sentBy.set(k, list)
+    }
+
+    // A named person's own row: the Schedule names people off the brand's
+    // contacts, so the name finds them (findContact).
+    const byId = new Map(roster.map(b => [b.id, b]))
+    const link = (brandId: string, p: PlanPerson): DayPerson => {
+      const c = findContact(byId.get(brandId)?.contacts ?? [], p)
+      return { name: p.name, title: p.title ?? null, contactId: c?.id ?? null, linkedinUrl: c?.linkedinUrl ?? null }
+    }
+
+    const onScreen = new Set<string>()
+    const days = rowDays({
+      today,
+      wasSending: k => wasSendingKey(k, extras),
+      regular: isRegularSendingKey,
+      sentOn: k => sentBy.has(k),
+      planned: [...sched.keys()],
+    }).map(r => {
+      const base = { date: r.date, label: dayLabel(r.date), which: r.which, when: r.when }
+      if (r.when === 'off') return base
+      if (r.when === 'past') return { ...base, ...pastDay(sentBy.get(r.date) ?? []) }
+      const d = sched.get(r.date)
+      const shape = {
+        ...base,
+        // Only a sending day because Leo opened it; takes only the week list;
+        // its category ('bestfit' when he gave it none).
+        extra: !!d?.extra, list: !!d?.list, category: d?.category ?? BEST_FIT_DAY,
+        // What the day's own picks fill it to (35, or what LinkedIn's week
+        // leaves it), and the most a day holds.
+        cap: d?.cap ?? DAILY_SEND_LIMIT, limit: DAILY_SEND_LIMIT,
+      }
+      if (r.when === 'today') {
+        // Today is the tab's live list: only how full the day is.
+        const going = (d?.pinned ?? []).filter(p => (p.state === 'going' && !p.waits) || p.state === 'sent')
+        return {
+          ...shape, people: d?.total ?? 0, sent: d?.sent ?? 0,
+          brands: new Set([...going.map(p => p.id), ...(d?.brands ?? []).map(b => b.id)]).size,
+          waiting: (d?.pinned ?? []).filter(p => p.state === 'going' && !!p.waits).length, blocked: 0,
+        }
+      }
+      const c = comingDay(d ?? { date: r.date }, link)
+      for (const row of c.rows) onScreen.add(row.id)
+      return { ...shape, ...c }
+    })
+    // Ready / Thin for the brands of the coming days (the Schedule's labels).
+    const labels: Record<string, ContactsLabel> = {}
+    for (const id of onScreen) if (cur.labels?.[id]) labels[id] = cur.labels[id]
+    return { stamp, today, limit: DAILY_SEND_LIMIT, days, labels }
   },
 
   // Adding brands to a day from the Schedule. This used to only write
