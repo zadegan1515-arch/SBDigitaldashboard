@@ -4002,7 +4002,7 @@ document.addEventListener('change', function (e) {
 function fitTags(f, opts) {
   if (!f) return '';
   var cls = f.score >= 60 ? 'good' : f.score < 35 ? 'warn' : '';
-  return '<span class="sd-tag ' + cls + '" title="Brand Fit ' + f.score + ' of 100 — budget and venture money weigh most; open the brand for the reasons">Fit ' + f.score + '</span>' +
+  return '<span class="sd-tag ' + cls + '" title="Brand Fit ' + f.score + ' — budget and venture money weigh most; the very best go past 100; open the brand for the reasons">Fit ' + f.score + '</span>' +
     fitFlags(f, opts);
 }
 // Everything but the score: ruled out, closed / bought, too small, US?.
@@ -10853,7 +10853,7 @@ function bxFacts(d) {
       '<div class="k">' + k + (o.jump ? ' ↓' : '') + '</div><div class="v">' + v + '</div>' + (n ? '<div class="n">' + n + '</div>' : '') + '</' + tag + '>';
   };
   var cs = b.contacts || [];
-  if (!person && f) out.push(tile('Brand Fit', f.score + '<small>/ 100</small>',
+  if (!person && f) out.push(tile('Brand Fit', String(f.score),
     f.ruledOut ? esc(f.ruledOut) : f.bizNote ? esc(f.bizNote) : f.tooSmall ? 'too small' : 'every reason below', { cls: f.score >= 60 ? 'good' : f.score < 35 ? 'warn' : '' }));
   out.push(tile(person ? 'Contacts' : 'People', String(cs.length),
     bxPl(cs.filter(function (c) { return c.isDecisionMaker; }).length, 'decision maker') +
@@ -10918,7 +10918,7 @@ function bxFitCard(f) {
     .sort(function (x, y) { return (y.r.points || 0) - (x.r.points || 0) || x.i - y.i; });
   return '<section class="it-card bx-fit" id="b-fit">' +
     '<div class="it-card-h"><h3>Brand Fit</h3><span class="grow"></span>' + (flags ? '<span class="bx-flags">' + flags + '</span>' : '') + '</div>' +
-    '<div class="bx-fit-top"><div class="bx-score ' + cls + '" title="Brand Fit ' + f.score + ' of 100 — budget and venture money weigh most"><small>Fit</small> ' + f.score + '<em>/ 100</em></div>' +
+    '<div class="bx-fit-top"><div class="bx-score ' + cls + '" title="Brand Fit ' + f.score + ' — budget and venture money weigh most; the very best go past 100"><small>Fit</small> ' + f.score + '</div>' +
       '<div class="bx-meter" aria-hidden="true"><i class="' + cls + '" style="width:' + Math.max(0, Math.min(100, f.score)) + '%"></i></div></div>' +
     '<ul class="bx-why">' + rs.map(function (x) {
       var r = x.r, p = r.points || 0;
@@ -23852,7 +23852,7 @@ function itRenderMain() {
 
   // --- facts
   var facts = [];
-  facts.push('<div class="it-fact"><div class="k">Brand Fit</div><div class="v">' + (b.fit != null ? b.fit : '—') + '<small>/ 100</small></div></div>');
+  facts.push('<div class="it-fact"><div class="k">Brand Fit</div><div class="v">' + (b.fit != null ? b.fit : '—') + '</div></div>');
   if (b.liMembers) facts.push('<div class="it-fact"><div class="k">On LinkedIn</div><div class="v">' + esc(b.liMembers >= 1000 ? (Math.round(b.liMembers / 100) / 10) + 'K' : String(b.liMembers)) + '<small>people</small></div></div>');
   if (b.salesCents != null) facts.push('<div class="it-fact"><div class="k">Sales</div><div class="v">' + esc(shortMoney(b.salesCents)) + '<small>a year</small></div></div>');
   if (b.fundingCents != null) facts.push('<div class="it-fact"><div class="k">Raised</div><div class="v">' + esc(shortMoney(b.fundingCents)) + '</div>' + (b.lastRoundAt ? '<div class="n">last round ' + esc(String(b.lastRoundAt).slice(0, 7)) + '</div>' : '') + '</div>');
@@ -25476,14 +25476,14 @@ function dcRow(r) {
     : '<button class="btn-solid dc-add" data-dcact="add" title="Add to Brands">Accept</button>' +
       '<button class="dc-x" data-dcact="dismiss" title="Not a fit — dismiss" aria-label="Deny ' + esc(r.name) + '">Deny</button>';
   var g = r.grade;
-  var badge = g ? '<div class="dc-score g-' + g.grade + '" data-dcact="toggle" title="' + esc(g.score + '/100 · ' + g.word + (g.capped ? ' — ' + g.capped : '') + ' · click for every point') + '">' +
+  var badge = g ? '<div class="dc-score g-' + g.grade + '" data-dcact="toggle" title="' + esc(g.score + (g.score > 100 ? '' : '/100') + ' · ' + g.word + (g.capped ? ' — ' + g.capped : '') + ' · click for every point') + '">' +
       '<div class="n">' + g.score + '</div><div class="l">' + g.grade + '</div></div>' : '<div></div>';
   // The points that made the score, biggest first, on the row itself.
   var pts = g ? (g.reasons || []).filter(function (x) { return x.points > 0; }).sort(function (a, b) { return b.points - a.points; })
       .map(function (x) { return '<span class="dc-pt"><b>+' + x.points + '</b>' + esc(x.text) + '</span>'; }).join('') +
       (g.reasons || []).filter(function (x) { return x.points < 0; }).map(function (x) { return '<span class="dc-pt no">' + esc(x.text) + '</span>'; }).join('') +
       (g.capped ? '<span class="dc-pt no">' + esc(g.capped) + '</span>' : '') : '';
-  var gradeMore = g ? '<div><span class="dc-k">Score</span><b>' + g.score + '/100 · ' + g.grade + '</b> · ' + esc(g.word) +
+  var gradeMore = g ? '<div><span class="dc-k">Score</span><b>' + g.score + (g.score > 100 ? '' : '/100') + ' · ' + g.grade + '</b> · ' + esc(g.word) +
       (g.capped ? ' <span style="color:var(--warn)">— ' + esc(g.capped) + '</span>' : '') +
       (dcAdded(r) ? ' <span style="color:var(--ink-3)">(its Brand Fit)</span>' : ' <span style="color:var(--ink-3)">(from what the find’s write-up proves)</span>') +
       '<ul class="dc-reasons">' + (g.reasons || []).map(function (x) {
@@ -27413,6 +27413,13 @@ function wpReadyOrder(rows) {
   if (!WP_READY) return rows;
   return rows.filter(wpIsReady).concat(rows.filter(function (r) { return !wpIsReady(r); }));
 }
+// The order the 1–N table was last drawn in with the switch on: id -> its
+// group ('r' ready, 'n' needs people, 'l' came in after). While the mouse is
+// on the table or a row acted on is still kept, a redraw keeps every row
+// where it was and puts a brand that just came in at the very end, below
+// both groups — nothing slides under a click (the rule the list already
+// keeps). Leaving the table sorts it into its group.
+var WP_HELD = null;
 function wpReadyToggle() {
   return '<label class="sd-dim wp-holds" title="Brands with enough people on file to go out whole first; the ones that need people in their own group">' +
     '<input type="checkbox" data-wpready="1"' + (WP_READY ? ' checked' : '') + '> Ready to go first</label>';
@@ -27956,17 +27963,29 @@ function wpRenderList() {
   } else if (WP_READY) {
     // Ready to go first: the brands that can go out whole, then those that
     // need people, each best Brand Fit first; the # follows the order shown.
+    var held = WP_HELD && (WP.over || rows.some(function (r) { return !!r.ghost; })) ? WP_HELD : null;
+    var grp = function (r) { return held ? (held.group[r.id] || 'l') : wpIsReady(r) ? 'r' : 'n'; };
+    var sorted = held ? rows.slice().sort(function (x, y) {
+      var px = held.pos[x.id], py = held.pos[y.id];
+      return (px == null ? 1e9 : px) - (py == null ? 1e9 : py);
+    }) : rows;
+    var inG = function (g) { return sorted.filter(function (r) { return grp(r) === g; }); };
+    var readyL = inG('r'), needL = inG('n'), lateL = inG('l');
     var k = 0;
     var part = function (list, title, note, cls) {
       if (!list.length) return '';
       var count = list.filter(function (r) { return !r.ghost; }).length;
-      return '<div class="wp-grp ' + cls + '"><b>' + title + '</b><span class="wp-grp-n">' + count + '</span><span class="sd-dim">' + note + '</span></div>' +
+      return (title ? '<div class="wp-grp ' + cls + '"><b>' + title + '</b><span class="wp-grp-n">' + count + '</span><span class="sd-dim">' + note + '</span></div>' : '') +
         list.map(function (r) { return wpRowHtml(r, r.ghost ? 0 : ++k); }).join('');
     };
     html = '<div class="wp-table" role="table">' + wpHead() +
-      part(rows.filter(wpIsReady), 'Ready to go', 'enough people on file to go out whole', 'wp-g-ready') +
-      part(rows.filter(function (r) { return !wpIsReady(r); }), 'Need people first', 'too few on file — they go out short, or after the LinkedIn fill finds more', 'wp-g-need') +
+      part(readyL, 'Ready to go', 'enough people on file to go out whole', 'wp-g-ready') +
+      part(needL, 'Need people first', 'too few on file — they go out short, or after the LinkedIn fill finds more', 'wp-g-need') +
+      part(lateL, '', '', '') +
     '</div>';
+    var shown = readyL.concat(needL, lateL);
+    WP_HELD = { pos: {}, group: {}, late: lateL.length > 0 };
+    shown.forEach(function (r, i) { WP_HELD.pos[r.id] = i; WP_HELD.group[r.id] = grp(r); });
   } else {
     var i = 0;
     html = '<div class="wp-table" role="table">' + wpHead() + rows.map(function (r) { return wpRowHtml(r, r.ghost ? 0 : ++i); }).join('') + '</div>';
@@ -28524,7 +28543,11 @@ function wpSetView(v) {
   });
   // Nothing in the table moves by itself while the mouse is on it.
   listEl.addEventListener('mouseenter', function () { WP.over = true; });
-  listEl.addEventListener('mouseleave', function () { WP.over = false; if (wpPrune()) { wpRenderList(); rbPaint(sec); } });
+  listEl.addEventListener('mouseleave', function () {
+    WP.over = false;
+    // A brand that came in while the mouse was on the table goes to its group now.
+    if (wpPrune() || (WP_HELD && WP_HELD.late)) { wpRenderList(); rbPaint(sec); }
+  });
   sec.addEventListener('toggle', function (e) {
     var t = e.target;
     if (t && t.getAttribute && t.hasAttribute('data-wpfold')) WP.folds[t.getAttribute('data-wpfold')] = t.open;
@@ -28585,6 +28608,7 @@ function wpSetView(v) {
   sec.addEventListener('change', function (e) {
     var t = e.target;
     if (t.hasAttribute('data-wpready')) {
+      WP_HELD = null;
       WP_READY = !!t.checked;
       try { localStorage.setItem('sb.wpReady', WP_READY ? '1' : '0'); } catch (err) {}
       wpRenderList(); rbPaint(sec);

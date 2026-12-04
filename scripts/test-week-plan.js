@@ -435,6 +435,38 @@ async function main() {
   REFUSE.clear();
   console.log('✓ 2 + day: on the day at once, the row keeps its place with Undo, the next brand comes in, a refusal says why');
 
+  // 2b. Ready to go first holds the table under the mouse too (review, Dec 4
+  // 2026): the brand that comes in after a + day lands at the very end, below
+  // both groups, while the mouse is on the table — the rows that need people
+  // don't move down — and goes to its group once the mouse is off it.
+  await page.check('#wp-filters [data-wpready]');
+  await page.waitForSelector('#wp-list .wp-g-need');
+  await page.hover(rowOf('r8') + ' .wp-name');
+  const yThin = await top(rowOf('r3'));
+  n = count('planAddBrands');
+  await page.click(rowOf('r8') + ' [data-wpput]');
+  await waitFor('planAddBrands', n);
+  await settle();
+  const ids = () => page.$$eval('#wp-list .wp-row:not(.wp-head)', (els) => els.map((e) => e.getAttribute('data-wpid')));
+  let list = await ids();
+  const newcomer = list[list.length - 1];
+  assert.ok(!['r3', 'r8'].includes(newcomer) && /^r\d+$/.test(newcomer), 'the brand that came in sits at the very end (' + newcomer + ')');
+  assert.ok(Math.abs((await top(rowOf('r3'))) - yThin) < 1, 'the rows that need people did not slide down under the mouse');
+  assert.ok(await has(rowOf('r8') + '.ghost'), 'the clicked row keeps its place');
+  await mouseOff();
+  list = await ids();
+  const needAt = await page.$$eval('#wp-list .wp-grp, #wp-list .wp-row:not(.wp-head)', (els) => els.map((e) => e.classList.contains('wp-g-need') ? 'NEED' : e.getAttribute('data-wpid')));
+  assert.ok(needAt.indexOf(newcomer) < needAt.indexOf('NEED'), 'off the table, the ready brand that came in goes up into Ready to go');
+  assert.equal(needAt[needAt.length - 1], 'r3', 'and the brand that needs people is last again');
+  n = count('planRemoveBrand');
+  await page.evaluate(() => wpDo({ fn: 'planRemoveBrand', args: { date: WP.day, brandId: 'r8' } }));
+  await waitFor('planRemoveBrand', n);
+  await settle();
+  await page.uncheck('#wp-filters [data-wpready]');
+  await page.waitForFunction(() => !document.querySelector('#wp-list .wp-g-need'));
+  assert.ok(await has(rowOf('r8') + ':not(.ghost)'), 'r8 back on the list for the checks that follow');
+  console.log('✓ 2b Ready to go first: a brand that comes in waits at the end while the mouse is on the table');
+
   // 3. Picking a day ------------------------------------------------------
   await page.click('[data-wppick="' + WED + '"]');
   assert.match(await text(rowOf('r1')), /\+ Wed 21/, 'every + now goes to Wednesday');

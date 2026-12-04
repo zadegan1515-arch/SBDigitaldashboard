@@ -205,7 +205,7 @@ async function main() {
 
   // 2 ---------------------------------------------------------------
   const tiles = await page.$$eval('#bx-facts .bx-fact', (els) => els.map((e) => e.querySelector('.k').textContent.replace(' ↓', '') + '=' + e.querySelector('.v').textContent.replace(/\s+/g, ' ').trim()));
-  assert.deepEqual(tiles, ['Brand Fit=89/ 100', 'People=3', 'Outreach=2reached', 'Show Board=2opens', 'Confirmed=$5,000', 'Proposed=$2,500', 'Shows=0', 'On LinkedIn=23people', 'Sales=$12.3Ma year'],
+  assert.deepEqual(tiles, ['Brand Fit=89', 'People=3', 'Outreach=2reached', 'Show Board=2opens', 'Confirmed=$5,000', 'Proposed=$2,500', 'Shows=0', 'On LinkedIn=23people', 'Sales=$12.3Ma year'],
     'confirmed and proposed stay two numbers');
   assert.match(await text('#bx-facts .bx-fact:nth-child(2)'), /2 decision makers ?2 we can reach/);
   assert.match(await text('#bx-facts .bx-fact:nth-child(3)'), /1 accepted · 0 replied/);
