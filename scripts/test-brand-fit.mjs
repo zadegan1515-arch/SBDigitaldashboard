@@ -141,7 +141,7 @@ t('category beats money unless the gap is huge', () => {
   assert.ok(lowHuge.score > topTiny.score, lowHuge.score + ' vs ' + topTiny.score)
 })
 
-t('score stays 0..100 and every point has a reason', () => {
+t('score from 0, every point has a reason (it can pass 100 — Dec 4 2026)', () => {
   const top = scoreBrand({ ...base, salesCents: 300 * M, sponsorsCollege: true })
   assert.equal(top.score, 100)
   assert.equal(top.reasons.reduce((s, r) => s + r.points, 0), 100)
@@ -169,7 +169,8 @@ t('likely to buy: people we can reach and accept rates don\'t count; college / m
 // Leo, Oct 18 2026 ("the ideal candidates are people who study and do
 // work"; he chose Brand Fit as well as Discover): a brand whose name, About,
 // products or Discover write-up says it's made for a student's day ranks
-// higher — on top of the 100, the total still stops at 100.
+// higher — on top of the 100. Since Dec 4 2026 the total can pass 100, so the
+// very best still rank against each other.
 t('fits a student’s day: up to 20 on top, read from what the brand says it is', () => {
   const plain = scoreBrand({ ...base, category: 'spirits', name: 'Casa X', about: 'Premium tequila from Jalisco' })
   const study = scoreBrand({ ...base, category: 'spirits', name: 'Casa X', about: 'Premium tequila from Jalisco', topProducts: 'Nootropic focus shots' })
@@ -183,8 +184,11 @@ t('fits a student’s day: up to 20 on top, read from what the brand says it is'
   const leo = scoreBrand({ ...base, category: 'spirits', name: 'Casa X', notes: 'Leo: pitch them a study-break party' })
   assert.equal(leo.score, scoreBrand({ ...base, category: 'spirits', name: 'Casa X' }).score, 'Leo’s own notes are never read')
   const full = scoreBrand({ ...base, salesCents: 300 * M, sponsorsCollege: true, about: 'Caffeine gum for finals week' })
-  assert.equal(full.score, 100, 'still out of 100')
-  assert.equal(full.reasons.reduce((s, r) => s + r.points, 0), 100, 'a line says the score stops at 100, so the points add up')
+  assert.equal(full.score, 120, 'past 100: 45 money + 25 college / music + 30 Top + 20 studying')
+  assert.equal(full.reasons.reduce((s, r) => s + r.points, 0), full.score, 'the points add up to the score')
+  assert.ok(!full.reasons.some(r => /stops at 100/.test(r.text)), 'no line stops it at 100')
+  const less = scoreBrand({ ...base, salesCents: 300 * M, sponsorsCollege: true, about: 'Energy drink' })
+  assert.ok(full.score > less.score && less.score > 100, 'two brands past 100 still rank against each other')
   assert.equal(scoreBrand({ ...base, name: 'Raze Energy' }).reasons.find(r => /energy \//.test(r.text)).points, 10, 'a name says energy')
 })
 
@@ -199,7 +203,7 @@ t('added by Leo (the Add a brand chat or + Add brand): +5, nothing else', () => 
     assert.equal(scoreBrand({ ...base, source: src }).score, plain.score, String(src))
   }
   const full = scoreBrand({ ...base, salesCents: 300 * M, sponsorsCollege: true, source: 'chat' })
-  assert.equal(full.score, 100); assert.equal(full.reasons.reduce((s, r) => s + r.points, 0), 100, 'still adds up past 100')
+  assert.equal(full.score, 105, 'the +5 counts past 100 too'); assert.equal(full.reasons.reduce((s, r) => s + r.points, 0), 105, 'adds up past 100')
 })
 
 t('ruled out: only confirmed not in the US; closed / acquired go to suggest Archive', () => {

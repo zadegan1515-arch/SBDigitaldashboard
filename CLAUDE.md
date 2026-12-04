@@ -533,7 +533,12 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   planAddBrands) · **Pass** (one click, a month — `wpPass` → passBrandToday) · ▾ (asks in the row: **Remove for good** →
   weekBankRemove); and **the day beside it** (`#wp-rail`, sticky beside the list, its own scroll: ‹ › other days, n / cap,
   its brands each with × (planRemoveBrand — back on the list) and **Move…** (another day = planMoveBrand, or Pass, which
-  asks first), and "Only what I put here" / "Let Best fit fill the open spots" = setListDay). **Views** (`#wp-views`,
+  asks first), and "Only what I put here" / "Let Best fit fill the open spots" = setListDay). **Ready to go first** (Leo, Dec 4 2026: "right now its tough to find sufficient
+  brands to reach out to, how can i get the best ones to top of list"; a switch, `#wp-filters` `data-wpready`, `WP_READY`,
+  per browser in localStorage `sb.wpReady`, **on by default**): the 1–N view shows **Ready to go** (the contacts label
+  Ready — enough people on file to go out whole) first, then **Need people first** (Thin / No one reachable), each best
+  Brand Fit first, the # following the order shown (`wpReadyOrder`, `.wp-g-ready` / `.wp-g-need`); By category puts each
+  category's ready brands first the same way; the bar says "N ready to go". Off = plain Brand Fit order. **Views** (`#wp-views`,
   `WP.view`): **1–N** by rank · **By category** (the same brands under a heading per category in Category-priority order,
   the # its place overall; "See all of X →" or the category menu `#wp-cat` — shown only here — opens that category's whole
   ranking, `weekBankBrowse`, with the Outreach filter) · **Reach out again (N)** (its own table: last outreach, due / late,
@@ -1016,8 +1021,11 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   (a founder story), "3rd-party tested", "caffeine-free" / "no sugar or caffeine", the morning-after pill, "Gen Z energy",
   a hydrating sunscreen or shampoo, sampling at tailgates (both Oct 18 reviews' cases are in the test). Read from the
   brand's About, products and the line of its notes that starts "Discover: " (`brandWriteUp` / `discoverWriteUp` —
-  never the Activation idea, never Leo's own notes) plus its name for energy only. On top of the 100: a total past it
-  shows "the score stops at 100" with the difference (`capAt100`), so the points still add up. `FIT_SELECT` /
+  never the Activation idea, never Leo's own notes) plus its name for energy only. **The score can pass 100** (Leo, Dec 4
+  2026, his pick of "break the ties at 100" — after the top-200 research ~14 brands tied at 100): the points just add up
+  (at most 125), so the very best still rank against each other; the bands (above 75 / 50–75 / under 50), the fill's
+  floor and Discover's roster grades read it the same way, and meters stop at full. (A Discover *find* score still
+  stops at 100 — `capAt100` in student-fit.ts, its own scale.) `FIT_SELECT` /
   `FitFacts` / plan-brands.ts carry about / topProducts / notes, required so a read without them fails tsc; while sales aren't known the stronger of funding and the size
   estimate counts (a parent company's brand keeps the parent's size). **Ruled out** = confirmed not sold
   in the US only (Leo's one hard no): nobody there is ever queued or emailed — `SOLD_IN_US` guard in

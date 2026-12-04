@@ -9162,7 +9162,7 @@ var BR = { show: 'all', why: '', sort: 'fewest', hideArchived: true, fit: '', su
 // only (archived / do-not-email are off). A count is the rows its click
 // shows — it follows the other filters (category, Needs people, search,
 // Hide too small); a second click clears it.
-var BR_BANDS = [['hi', 'Above 75', 'Brand Fit 76–100'], ['mid', '50–75', 'Brand Fit 50 to 75'], ['lo', 'Under 50', 'Brand Fit under 50']];
+var BR_BANDS = [['hi', 'Above 75', 'Brand Fit above 75'], ['mid', '50–75', 'Brand Fit 50 to 75'], ['lo', 'Under 50', 'Brand Fit under 50']];
 function brBand(b) { var s = brFit(b); return s < 0 ? '' : s > 75 ? 'hi' : s >= 50 ? 'mid' : 'lo'; }
 function brInPlay(b) { return !b.passedAt && !b.doNotEmail; }
 var BR_REACH = null; // categoryReach: invited / total per category, for the dropdown
@@ -9431,7 +9431,7 @@ function brRender() {
     brHead('Outreach', 'touch', '', REACH_TIP) +
     brHead('Category', 'cat') +
     brHead('Tier', '') +
-    brHead('Fit', 'fit', '', 'Brand Fit 0–100: budget and venture money weigh most; open a brand for the reasons') +
+    brHead('Fit', 'fit', '', 'Brand Fit: budget and venture money weigh most; the very best go past 100; open a brand for the reasons') +
     brHead('Buyers', 'buyers', 'br-num', 'Partnerships, marketing, events or founder / CEO titles on file') + '</tr>';
   var hidden = (document.getElementById('bq').value || '').trim() ? 0
     : BR_LIST.filter(function (b) { return brSmallHidden(b) && !(BR.hideArchived && b.passedAt); }).length;
@@ -13503,7 +13503,7 @@ function fitRender() {
   if (!box.querySelector('[data-fitsec]')) {
     box.innerHTML = '<div class="panel panel-pad fit-panel" style="margin-bottom:14px">' +
       '<h3>Brand Fit — which brands to reach out to</h3>' +
-      '<div class="hint" style="margin:0 0 8px">Score 0–100, how likely a brand is to buy: money first, then category priority, college / music sponsorships and what it sells.</div>' +
+      '<div class="hint" style="margin:0 0 8px">Score: how likely a brand is to buy — money first, then category priority, college / music sponsorships and what it sells. The very best go past 100.</div>' +
       ['research', 'archive'].map(function (k) {
         return '<details class="fold" data-fitsec="' + k + '"' + (FIT.open[k] ? ' open' : '') + '>' +
           '<summary data-fitsum="' + k + '"></summary><div data-fitbody="' + k + '"></div></details>';
@@ -27400,6 +27400,23 @@ var WP = {
 };
 var WP_GONE_MS = 15000;
 var WP_SIZES = [50, 100, 150, 200, 300];
+// "Ready to go first" (Leo, Dec 4 2026: "right now its tough to find sufficient
+// brands to reach out to, how can i get the best ones to top of list"; his pick:
+// a switch). On, the list shows the brands with enough people on file to go out
+// whole first (best Brand Fit first), and those that need people first (Thin /
+// No one reachable) in their own group under them. Per browser, on by default.
+var WP_READY = true;
+try { WP_READY = localStorage.getItem('sb.wpReady') !== '0'; } catch (e) {}
+function wpIsReady(r) { return !!(r && r.label && r.label.kind === 'ready'); }
+// The list in the order the switch puts it (ghost rows carry their label).
+function wpReadyOrder(rows) {
+  if (!WP_READY) return rows;
+  return rows.filter(wpIsReady).concat(rows.filter(function (r) { return !wpIsReady(r); }));
+}
+function wpReadyToggle() {
+  return '<label class="sd-dim wp-holds" title="Brands with enough people on file to go out whole first; the ones that need people in their own group">' +
+    '<input type="checkbox" data-wpready="1"' + (WP_READY ? ' checked' : '') + '> Ready to go first</label>';
+}
 
 function wpDays() { return (WP.data && WP.data.days) || []; }
 function wpRows() { return (WP.data && WP.data.bank && WP.data.bank.rows) || []; }
@@ -27908,14 +27925,16 @@ function wpRenderList() {
     wpPaint('wp-list', wpCatHtml());
     return;
   }
-  var rows = wpListWithGhosts('bank');
+  var rows = wpReadyOrder(wpListWithGhosts('bank'));
   var live = rows.filter(function (r) { return !r.ghost; });
   var b = WP.data.bank;
   var mine = live.filter(function (r) { return r.how === 'hand'; }).length;
+  var readyN = live.filter(wpIsReady).length;
   bar.innerHTML = '<div class="wp-h-row"><span class="sd-dim">' +
-      (live.length ? 'The next <b>' + live.length + '</b> ' + (live.length === 1 ? 'brand' : 'brands') + ' by Brand Fit, never reached out to' : 'Nothing is waiting') +
+      (live.length ? 'The next <b>' + live.length + '</b> ' + (live.length === 1 ? 'brand' : 'brands') + ' by Brand Fit, never reached out to' +
+        ' · <b>' + readyN + '</b> ready to go' : 'Nothing is waiting') +
       (mine ? ' · ' + mine + ' added by you' : '') +
-      (b.autoLeft ? ' · ' + b.autoLeft + ' more behind them' : '') + '</span><span class="sd-sp"></span>' + wpSizeSelect() + '</div>';
+      (b.autoLeft ? ' · ' + b.autoLeft + ' more behind them' : '') + '</span><span class="sd-sp"></span>' + wpReadyToggle() + wpSizeSelect() + '</div>';
   var html;
   if (!rows.length) {
     html = '<div class="sd-empty">Nothing is waiting for a day. Search above to add a brand.</div>';
@@ -27934,6 +27953,20 @@ function wpRenderList() {
             '<a href="#" data-wpcatgo="' + esc(c) + '" title="Every ' + esc(sdCatName(c)) + ' brand that can go out, best first">See all of ' + esc(sdCatName(c)) + ' →</a>' : '') + '</div>' +
         g.map(function (r) { return wpRowHtml(r, place[r.id]); }).join('');
     }).join('') + '</div>';
+  } else if (WP_READY) {
+    // Ready to go first: the brands that can go out whole, then those that
+    // need people, each best Brand Fit first; the # follows the order shown.
+    var k = 0;
+    var part = function (list, title, note, cls) {
+      if (!list.length) return '';
+      var count = list.filter(function (r) { return !r.ghost; }).length;
+      return '<div class="wp-grp ' + cls + '"><b>' + title + '</b><span class="wp-grp-n">' + count + '</span><span class="sd-dim">' + note + '</span></div>' +
+        list.map(function (r) { return wpRowHtml(r, r.ghost ? 0 : ++k); }).join('');
+    };
+    html = '<div class="wp-table" role="table">' + wpHead() +
+      part(rows.filter(wpIsReady), 'Ready to go', 'enough people on file to go out whole', 'wp-g-ready') +
+      part(rows.filter(function (r) { return !wpIsReady(r); }), 'Need people first', 'too few on file — they go out short, or after the LinkedIn fill finds more', 'wp-g-need') +
+    '</div>';
   } else {
     var i = 0;
     html = '<div class="wp-table" role="table">' + wpHead() + rows.map(function (r) { return wpRowHtml(r, r.ghost ? 0 : ++i); }).join('') + '</div>';
@@ -28551,6 +28584,12 @@ function wpSetView(v) {
   });
   sec.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.hasAttribute('data-wpready')) {
+      WP_READY = !!t.checked;
+      try { localStorage.setItem('sb.wpReady', WP_READY ? '1' : '0'); } catch (err) {}
+      wpRenderList(); rbPaint(sec);
+      return;
+    }
     if (t.hasAttribute('data-wpsize')) {
       var n = Math.round(Number(t.value));
       if (!isFinite(n) || n <= 0) return;

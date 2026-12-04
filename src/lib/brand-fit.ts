@@ -33,9 +33,13 @@
 //     the Discover score uses; Leo chose both): made for studying / focus
 //     20, nights out / the morning after 15, game day / campus life 15,
 //     energy / hydration / workout 10, read from the brand's name, About,
-//     products and Discover write-up. On top of the 100 (the total still
-//     stops at 100), so a brand made for studying ranks higher in Best fit
-//     and the Schedule.
+//     products and Discover write-up. On top of the 100, so a brand made
+//     for studying ranks higher in Best fit and the Schedule.
+//   - The score can pass 100 (Leo, Dec 4 2026: "how can i get the best ones
+//     to top of list" — after the research, ~14 brands tied at 100): the
+//     points add up past it (at most 125), so the very best still rank
+//     against each other. The bands (75 / 50), the fill's floor and
+//     Discover's grades read it the same way.
 //   - Ruled out: confirmed not sold in the US. Unknown → kept, tagged "US?".
 //     Out of business / acquired → suggested for Archive, Leo decides.
 //   - Too small (a switch, on by default): sales under $1M; sales not
@@ -49,7 +53,7 @@
 // hand this file plain numbers (exact up to ~$90 trillion).
 
 import { brandSize, sizeFromMembers, type BrandSize } from './brand-size'
-import { brandWriteUp, discoverWriteUp, studentUse, studentReason, capAt100 } from './student-fit'
+import { brandWriteUp, discoverWriteUp, studentUse, studentReason } from './student-fit'
 
 export const TOO_SMALL_SALES_CENTS = 1_000_000 * 100 // $1M
 export const BIG_FUNDING_CENTS = 5_000_000 * 100 // $5M raised = "a lot of venture money"
@@ -311,7 +315,8 @@ export function scoreBrand(b: FitInput): FitResult {
   // People we can reach and the category's accept rate no longer count
   // (Nov 19 2026, the header): readiness and answering, not buying.
 
-  const score = capAt100(reasons)
+  // No cap: past 100 the best still rank against each other (the header).
+  const score = Math.max(0, reasons.reduce((n, r) => n + r.points, 0))
 
   const us = normUs(b.usStatus)
   const biz = normBiz(b.bizStatus)

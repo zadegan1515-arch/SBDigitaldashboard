@@ -296,6 +296,9 @@ async function main() {
   const shot = async (name) => { if (SHOT) await page.screenshot({ path: path.join(SHOT, name + '.png') }); };
   let n;
 
+  // The checks below read the list in plain Brand Fit order; section 1b turns
+  // "Ready to go first" (on by default for Leo) on and checks the groups.
+  await page.addInitScript(() => { try { localStorage.setItem('sb.wpReady', '0'); } catch (e) {} });
   await page.goto(base + '/app.html');
   await page.waitForFunction(() => typeof window.loadWeekPlan === 'function');
 
@@ -317,7 +320,8 @@ async function main() {
   assert.match(await text('#wp-list .wp-head'), /#\s*Brand\s*Score\s*Category\s*Would go/);
   assert.equal(await liveRows(), 60, 'the next 60');
   assert.match(await text('#wp-views'), /1–60\s*By category\s*Reach out again\s*30/);
-  assert.match(await text('#wp-filters'), /The next 60 brands by Brand Fit, never reached out to · 1 added by you · 6 more behind them[\s\S]*Show the next/);
+  assert.match(await text('#wp-filters'), /The next 60 brands by Brand Fit, never reached out to · 59 ready to go · 1 added by you · 6 more behind them[\s\S]*Ready to go first[\s\S]*Show the next/);
+  assert.equal(await page.isChecked('#wp-filters [data-wpready]'), false, 'off here (the init script), so the list is plain Brand Fit order');
   assert.match(await text(rowOf('r1')), new RegExp('^1\\s*Brand 1\\s*99\\s*' + names.energy + '\\s*3 people\\s*\\+ Tue 20\\s*Pass'), 'place, name, score, category, who would go, + the day, Pass');
   await page.waitForFunction(() => /Outreached Sep 22/.test(document.querySelector('#wp-list [data-wpid="r2"]').textContent));
   assert.match(await text(rowOf('r2')), /^2\s*Ghost\s*yours\s*Outreached Sep 22/, 'a brand he added says so, with its Reached tag');
@@ -341,6 +345,33 @@ async function main() {
   });
   assert.deepEqual(cols.head, cols.row, 'each heading sits over its column');
   await shot('1-top');
+  // 1b. Ready to go first (Leo, Dec 4 2026: "how can i get the best ones to
+  // top of list"): the brands that can go out whole first, those that need
+  // people in their own group under them; the # follows the order shown.
+  await page.check('#wp-filters [data-wpready]');
+  await page.waitForSelector('#wp-list .wp-g-need');
+  assert.equal(await page.evaluate(() => localStorage.getItem('sb.wpReady')), '1', 'remembered per browser');
+  assert.match(await text('#wp-list .wp-g-ready'), /Ready to go\s*59/);
+  assert.match(await text('#wp-list .wp-g-need'), /Need people first\s*1/);
+  const order = await page.$$eval('#wp-list .wp-grp, #wp-list .wp-row:not(.wp-head)', (els) => els.map((e) => e.classList.contains('wp-grp') ? '#' + e.className : e.getAttribute('data-wpid')));
+  assert.equal(order[0], '#wp-grp wp-g-ready', 'the ready group comes first');
+  assert.equal(order[order.length - 2], '#wp-grp wp-g-need', 'the brands that need people sit under it');
+  assert.equal(order[order.length - 1], 'r3', 'Thin Co (1 reachable) is under Need people first');
+  assert.match(await text(rowOf('r1')), /^1\s*Brand 1/, 'the best ready brand is still #1');
+  assert.match(await text(rowOf('r4')), /^3\s*Big Brew/, 'a ready brand moves up past the thin one');
+  assert.match(await text(rowOf('r3')), /^60\s*Thin Co/, 'the thin one is numbered where it now sits');
+  await page.click('#wp-views [data-wpview="cat"]');
+  await page.waitForSelector('#wp-list .wp-grp a[data-wpcatgo]');
+  const catOrder = await page.$$eval('#wp-list .wp-row:not(.wp-head)', (els) => els.map((e) => e.getAttribute('data-wpid')));
+  const cat3 = await page.evaluate(() => (WP.data.bank.rows.find((r) => r.id === 'r3') || {}).category);
+  const sameCat = await page.evaluate((c) => WP.data.bank.rows.filter((r) => r.where === 'waiting' && r.category === c).map((r) => r.id), cat3);
+  const inCat = catOrder.filter((id) => sameCat.includes(id));
+  assert.equal(inCat[inCat.length - 1], 'r3', 'by category too, a thin brand comes after its category’s ready ones');
+  await page.click('#wp-views [data-wpview="rank"]');
+  await page.uncheck('#wp-filters [data-wpready]');
+  await page.waitForFunction(() => !document.querySelector('#wp-list .wp-g-need'));
+  assert.equal(await page.evaluate(() => localStorage.getItem('sb.wpReady')), '0');
+  assert.match(await text(rowOf('r3')), /^3\s*Thin Co/, 'off: plain Brand Fit order again');
   // Scrolled down: only the heading line and the day beside the list stay.
   await page.evaluate(() => window.scrollTo(0, 1500));
   await page.waitForTimeout(150);
