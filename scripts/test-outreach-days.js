@@ -14,7 +14,7 @@
 //      name, title and LinkedIn link (a people search when there is none);
 //      the day's own picks say "may change"; a planned brand past the day's
 //      room waits (and says where to); one that won't go says why; the rail's
-//      card; today's add box is away; nothing is written.
+//      card; the add box now adds to that day; nothing is written by looking.
 //   3. A person's name opens the brand page at them; Back returns to the day.
 //   4. A day gone by: who was invited and what became of each invite.
 //   5. Today's button / the Today chip bring the live list back; All targets
@@ -23,6 +23,11 @@
 //   7. A refresh sends the stamp; { unchanged } keeps the row; new data
 //      redraws the day; a picked day that is gone falls back to today.
 //   8. A site without the read (an older deploy) shows no row and no error.
+//   9. A coming day changed in place (Leo, Dec 15 2026: "make a queue for
+//      tomorrow that can easily be added and make it easy to remove brand
+//      too"): Take off leaves "Taken off · Undo" where the brand was, Undo
+//      puts it back, the day's own pick has Keep and Pass, the add box adds
+//      to that day; a day given more than 35 says so.
 //
 // Run: NODE_PATH=$(npm root -g) node scripts/test-outreach-days.js   (~6s)
 // SHOTS=<dir> also saves screenshots of the row, a coming day and a past day.
@@ -216,7 +221,11 @@ async function main() {
   // The rail's card, and what is away while a day is open.
   const rail = await page.textContent('#oq-today');
   assert.match(rail, /Thu Dec 3 · Best fit day\s*6 of 30\s*going[\s\S]*Brands\s*2[\s\S]*Planned, waiting\s*1[\s\S]*Won’t go out\s*1[\s\S]*Open spots\s*24/, 'the rail: the day’s numbers');
-  assert.equal(await page.$eval('#oq-addbar', (el) => getComputedStyle(el).display), 'none', 'the add box is today’s: away');
+  assert.equal(await page.$eval('#oq-addbar', (el) => getComputedStyle(el).display), 'flex', 'the add box adds to this day');
+  assert.match(await page.$eval('#oq-add', (el) => el.placeholder), /Add a brand to Thu Dec 3/, 'and says so');
+  assert.equal(await page.$eval('#oq-new', (el) => getComputedStyle(el).display), 'none', '+ New brand is today’s: away');
+  assert.deepEqual(await page.$$eval('#targets [data-oqdoff]', (els) => els.map((e) => e.getAttribute('data-oqdoff'))), ['alpha', 'waity', 'nope'], 'a planned brand can be taken off');
+  assert.ok(await page.$('#targets [data-oqdkeep="beta"]') && await page.$('#targets [data-oqdpass="beta"]'), 'the day’s own pick: Keep or Pass');
   assert.equal(await page.textContent('#nextbest'), '', 'Brands not reached yet is today’s too');
   assert.equal(await page.$('#queue-head #fill20'), null, 'no Fill button on another day');
   assert.equal(calls.filter((c) => WRITES.test(c.fn)).length, writesBefore, 'looking at a day writes nothing');
@@ -244,6 +253,8 @@ async function main() {
   await page.waitForSelector('#targets [data-oqdb="zest"]');
   assert.match(await page.textContent('#queue-head'), /^Went out Tue Dec 1\s*3 invited · 2 brands$/, 'the heading says what went out');
   assert.equal(await page.$('#queue-head [data-oqdchange]'), null, 'a day gone by can’t be changed');
+  assert.equal(await page.$eval('#oq-addbar', (el) => getComputedStyle(el).display), 'none', 'no add box on a day gone by');
+  assert.equal(await page.$('#targets [data-oqdoff]'), null, 'nor Take off');
   const zest = await page.textContent('#targets [data-oqdb="zest"]');
   assert.match(zest, /Zest Soda[\s\S]*2 invited[\s\S]*Zed Ray\s*Head of Partnerships\s*Accepted ✓[\s\S]*Zoe Day\s*Events Lead\s*Invited/, 'each person and what became of the invite');
   assert.match(await page.textContent('#targets [data-oqdb="yum"]'), /Yan Yu\s*No title on file\s*Replied ✓/);
@@ -255,7 +266,7 @@ async function main() {
   assert.match(await page.textContent('#queue-head'), /Going out Tue Dec 8[\s\S]*This day takes only your week list — nothing is picked by itself\./, 'a week-list day says so');
   await page.click('#oq-days [data-oqday="2026-12-09"]');
   await page.waitForFunction(() => /Nothing is set to go out yet/.test(document.getElementById('targets').textContent));
-  assert.match(await page.textContent('#targets'), /Put brands on Wed Dec 9 from Week plan\./, 'an empty day says how to fill it');
+  assert.match(await page.textContent('#targets'), /Add brands with the box above, or from Week plan\./, 'an empty day says how to fill it');
   await shot('4-empty-day');
   console.log('✓ 4 a day gone by: who was invited and what became of it; a list day; an empty day');
 
@@ -325,9 +336,75 @@ async function main() {
   assert.equal(await page.$eval('#wp-days [data-wppick="2026-12-03"]', (e) => e.classList.contains('on')), true);
   console.log('✓ 6 Change this day opens Week plan on that day');
 
-  // A narrow screen: the row wraps, nothing runs off the side.
+  // 9. A coming day changed in place ---------------------------------------------
   await page.evaluate(() => gotoView('outreach'));
   await page.waitForSelector('#targets [data-oqdb="alpha"]');
+  const thu = () => days.days.find((d) => d.date === '2026-12-03');
+  const bump = (c) => { days.stamp = days.stamp + c; };
+  H.planRemoveBrand = ({ date, brandId }) => { const d = days.days.find((x) => x.date === date); d.rows = d.rows.filter((r) => r.id !== brandId); bump('r'); return { ok: true, unqueued: 0 }; };
+  H.passBrandToday = ({ brandId }) => { thu().rows = thu().rows.filter((r) => r.id !== brandId); bump('p'); return { ok: true, passedUntil: '2027-01-02' }; };
+  const ROWS = {
+    alpha: () => going('alpha', 'Alpha Energy', 'energy', [person('Ann Able', 'VP Partnerships', 'ca1', 'https://www.linkedin.com/in/ann-able')]),
+    beta: () => going('beta', 'Beta Pouch', 'nicotine', [person('Bo Best', 'Founder', 'cb1', 'https://www.linkedin.com/in/bo')]),
+    delta: () => going('delta', 'Delta Drinks', 'energy', [person('Dee Dee', 'CMO', 'cd1', 'https://www.linkedin.com/in/dee'), person('Dan Do', 'Head of Partnerships', 'cd2', null)]),
+  };
+  H.planAddBrands = ({ date, brandIds }) => {
+    const d = days.days.find((x) => x.date === date);
+    const id = brandIds[0];
+    const row = ROWS[id]();
+    d.rows = d.rows.filter((r) => r.id !== id);
+    d.rows.unshift(row);
+    bump('a');
+    return { results: [{ brandId: id, brandName: row.name, added: true, state: 'going', going: row.going }] };
+  };
+  H.searchPlanBrands = ({ q }) => ({ brands: /del/i.test(q) ? [{ id: 'delta', name: 'Delta Drinks', category: 'energy', action: 'add', text: 'Adds 2 to Thu Dec 3', fit: { score: 80 }, label: { kind: 'ready', reachable: 4, need: 4, onFile: 4 } }] : [] });
+  const order = () => page.$$eval('#targets [data-oqsec="day"] > div', (els) => els.map((e) => e.getAttribute('data-oqdb') || 'gone:' + e.getAttribute('data-oqdgone')));
+  assert.deepEqual(await order(), ['alpha', 'beta']);
+  // Take off: the line stays where the brand was, with Undo.
+  await page.click('#targets [data-oqdoff="alpha"]');
+  await page.waitForSelector('#targets [data-oqdgone="alpha"]');
+  assert.deepEqual(calls.filter((c) => c.fn === 'planRemoveBrand').map((c) => c.args), [{ date: '2026-12-03', brandId: 'alpha' }], 'Take off = off that day');
+  assert.deepEqual(await order(), ['gone:alpha', 'beta'], 'the line keeps its place — the next click never lands on the brand below');
+  assert.match(await page.textContent('#targets [data-oqdgone="alpha"]'), /Alpha Energy\s*Taken off Thu Dec 3 · its people go back to waiting\s*Undo/);
+  // Undo puts it back on the day.
+  await page.click('#targets [data-oqdundo="alpha"]');
+  await page.waitForSelector('#targets [data-oqdb="alpha"]');
+  assert.deepEqual(calls.filter((c) => c.fn === 'planAddBrands').slice(-1)[0].args, { date: '2026-12-03', brandIds: ['alpha'] }, 'Undo = back on that day');
+  assert.equal(await page.$('#targets [data-oqdgone="alpha"]'), null, 'the line goes once it is back');
+  // The day's own pick: Keep pins it, Pass takes it off for a month.
+  await page.click('#targets [data-oqdkeep="beta"]');
+  await page.waitForFunction(() => !document.querySelector('#targets [data-oqdkeep="beta"]'));
+  assert.deepEqual(calls.filter((c) => c.fn === 'planAddBrands').slice(-1)[0].args, { date: '2026-12-03', brandIds: ['beta'] }, 'Keep = put it on the day');
+  assert.ok(await page.$('#targets [data-oqdoff="beta"]'), 'kept, it can be taken off like any planned brand');
+  days.days[2].rows.push(going('omega', 'Omega Gum', 'cpg', [person('Oz Oh', 'Founder', 'co1', null)], { how: 'auto' }));
+  bump('o');
+  await page.evaluate(() => oqdReload());
+  await page.waitForSelector('#targets [data-oqdpass="omega"]');
+  await page.click('#targets [data-oqdpass="omega"]');
+  await page.waitForSelector('#targets [data-oqdgone="omega"]');
+  assert.deepEqual(calls.filter((c) => c.fn === 'passBrandToday').map((c) => c.args), [{ brandId: 'omega' }], 'Pass = a month off outreach');
+  assert.match(await page.textContent('#targets [data-oqdgone="omega"]'), /Passed — off outreach for a month/);
+  assert.equal(await page.$('#targets [data-oqdgone="omega"] [data-oqdundo]'), null, 'a Pass is undone on the brand page, not here');
+  // The add box adds to the day on screen.
+  await page.fill('#oq-add', 'delta');
+  await page.waitForSelector('#oq-results [data-oqadd="delta"]');
+  assert.equal(calls.filter((c) => c.fn === 'searchPlanBrands').slice(-1)[0].args.date, '2026-12-03', 'it searches for that day');
+  assert.equal(await page.textContent('#oq-results [data-oqadd="delta"]'), 'Add to Thu');
+  await page.click('#oq-results [data-oqadd="delta"]');
+  await page.waitForSelector('#targets [data-oqdb="delta"]');
+  assert.deepEqual(calls.filter((c) => c.fn === 'planAddBrands').slice(-1)[0].args, { date: '2026-12-03', brandIds: ['delta'] }, 'Add = onto that day');
+  assert.equal(calls.filter((c) => c.fn === 'queueBrandTargets').length, 0, 'never into today’s list');
+  assert.match(await page.textContent('#targets [data-oqdb="delta"]'), /Dee Dee\s*CMO[\s\S]*Dan Do/, 'its people show at once');
+  // A day given more than 35 (setDayLimit) says so.
+  thu().limit = 100; thu().cap = 100; bump('l');
+  await page.evaluate(() => oqdReload());
+  await page.waitForFunction(() => /takes up to 100/.test(document.getElementById('queue-head').textContent));
+  assert.match(await page.textContent('#queue-head'), /This day takes up to 100 — set just for Thu Dec 3 \(other days stay at 35\)\./);
+  assert.doesNotMatch(await page.textContent('#queue-head'), /LinkedIn’s weekly limit leaves/, 'nothing cut short');
+  await shot('6-change-day');
+  console.log('✓ 9 a coming day changed in place: Take off + Undo, Keep, Pass, the add box; a 100 day says so');
+
+  // A narrow screen: the row wraps, nothing runs off the side.
   await page.setViewportSize({ width: 430, height: 900 });
   await page.waitForTimeout(100);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'a phone: no sideways scroll');

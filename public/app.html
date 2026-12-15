@@ -1503,7 +1503,14 @@
   .oqd-wait{margin-left:auto;padding-left:6px;font-family:inherit;font-size:12px;font-weight:700;color:#eec777}
   .oqd-s{font-size:12.5px;color:var(--ink-3);white-space:nowrap}
   .oqd-s b{color:var(--ink-1);font-weight:700;font-variant-numeric:tabular-nums}
-  #outreach.oq-dayview #oq-addbar,#outreach.oq-dayview #oq-new-slot,#outreach.oq-dayview #btn-retrim{display:none}
+  #outreach.oq-dayview #oq-new,#outreach.oq-dayview #oq-new-slot,#outreach.oq-dayview #btn-retrim,#outreach.oq-daypast #oq-addbar{display:none}
+  .oqd-acts{display:flex;gap:6px;flex:none;margin-left:10px}
+  .oqd-acts .sd-sm{padding:3px 11px;font-size:13px}
+  .oqd-x:hover{color:#f2918c;border-color:#f2918c}
+  .oqd-gone{display:flex;align-items:center;gap:10px;padding:12px 16px;opacity:.85}
+  .oqd-gone .oqd-gn{font-weight:700}
+  .oqd-gone .oqd-gw{color:var(--ink-3);font-size:13px}
+  .oqd-limit{color:#8fe0bb}
   .oqd-hsub{margin-left:10px;font-size:13px;font-weight:600;color:var(--ink-3)}
   .oqd-hbtn{margin-left:10px;padding:3px 11px;font-size:13px;font-weight:500}
   .oqd-card.dim{opacity:.78}
@@ -20217,9 +20224,15 @@ function oqRenderRail() {
 //                    never disagree; the day's own picks are tagged
 //                    "may change", a planned brand past the day's room waits
 //   a day gone by    who was invited, by brand
-// mode 'day' + OQD.day = the day on screen. Only a look: nothing is queued,
-// sent or moved from here — Change this day opens it on Week plan.
-var OQD = { data: null, stamp: '', busy: null, err: '', day: null, live: null, html: '', seq: 0 };
+// mode 'day' + OQD.day = the day on screen. Nothing is queued or sent from
+// here. A coming day can be changed in place (Leo, Dec 15 2026: "make a queue
+// for tomorrow that can easily be added and make it easy to remove brand
+// too"): the add box above the list adds to the day on screen
+// (planAddBrands), a planned brand's Take off (planRemoveBrand) leaves its
+// line in place as "Taken off · Undo" (OQD.gone), the day's own pick has Keep
+// (pins it) and Pass (a month, passBrandToday). Change this day → still opens
+// Week plan for moves.
+var OQD = { data: null, stamp: '', busy: null, err: '', day: null, live: null, html: '', seq: 0, act: {}, gone: [] };
 var OQD_WEEK = { 'this': 'This week', next: 'Next week', later: 'Later' };
 // What became of an invite from a day gone by: [pill class, words].
 var OQD_STATUS = {
@@ -20307,7 +20320,17 @@ function oqRenderDays() {
 function oqSyncMode() {
   document.querySelectorAll('.chip[data-mode]').forEach(function (x) { x.classList.toggle('active', x.getAttribute('data-mode') === mode); });
   var sec = document.getElementById('outreach');
-  if (sec) sec.classList.toggle('oq-dayview', mode === 'day');
+  var d = mode === 'day' ? oqdDay(OQD.day) : null;
+  if (sec) {
+    sec.classList.toggle('oq-dayview', mode === 'day');
+    sec.classList.toggle('oq-daypast', !!d && d.when === 'past');
+  }
+  var box = document.getElementById('oq-add');
+  if (box) {
+    var to = d && d.when === 'coming' ? oqdName(d) : 'today’s queue';
+    box.placeholder = '+ Add a brand to ' + to + ' — type its name…';
+    box.setAttribute('aria-label', 'Add a brand to ' + to);
+  }
   oqRenderDays();
 }
 
@@ -20316,7 +20339,71 @@ function oqPickDay(key) {
   if (!d || d.when === 'off') return;
   if (d.when === 'today') { mode = 'today'; OQD.day = null; }
   else { mode = 'day'; OQD.day = key; }
+  OQD.gone = OQD.gone.filter(function (g) { return g.date === OQD.day; });
+  oqSyncMode();
   loadOutreach();
+}
+
+// After a change to a coming day: read the days again and draw the one on
+// screen (the stamp moved with the plan, so this is a full read).
+function oqdReload() {
+  OQD.stamp = '';
+  return oqDaysLoad().then(function () { if (mode === 'day') oqRenderDay(); });
+}
+
+// A brand taken off stays where it was as one line with Undo, so the next
+// click never lands on the brand below it.
+function oqdGoneHtml(g) {
+  return '<div class="oq-brand oqd-card oqd-gone" data-oqdgone="' + esc(g.id) + '">' +
+    '<span class="oqd-gn">' + esc(g.name) + '</span>' +
+    '<span class="oqd-gw">' + esc(g.words) + '</span>' +
+    (g.undo ? '<button class="btn-ghost sd-sm" data-oqdundo="' + esc(g.id) + '" style="margin-left:auto"' + (OQD.act[g.id] ? ' disabled' : '') + '>' + (OQD.act[g.id] ? 'Putting back…' : 'Undo') + '</button>' : '') +
+  '</div>';
+}
+
+function oqdOff(id, how) {
+  var d = oqdDay(OQD.day);
+  if (!d || OQD.act[id]) return;
+  var b = (d.rows || []).filter(function (x) { return x.id === id; })[0];
+  if (!b) return;
+  var going = (d.rows || []).filter(function (x) { return x.state === 'going'; });
+  var pos = Math.max(0, going.indexOf(b));
+  OQD.act[id] = how;
+  oqRenderDay();
+  var call = how === 'pass' ? api('passBrandToday', { brandId: id }) : api('planRemoveBrand', { date: d.date, brandId: id });
+  call.then(function () {
+    delete OQD.act[id];
+    OQD.gone = OQD.gone.filter(function (g) { return g.id !== id; });
+    OQD.gone.push({
+      id: id, name: b.name, date: d.date, pos: pos, how: how, undo: how === 'off',
+      words: how === 'pass' ? 'Passed — off outreach for ' + PASS_WORD : 'Taken off ' + oqdName(d) + ' · its people go back to waiting',
+    });
+    toast(b.name + (how === 'pass' ? ' — passed for ' + PASS_WORD : ' — off ' + oqdName(d)));
+    return oqdReload();
+  }).catch(function (e) { delete OQD.act[id]; toast(e.message); oqRenderDay(); });
+}
+
+function oqdPut(id, args, words) {
+  var d = oqdDay(OQD.day);
+  if (!d || OQD.act[id]) return Promise.resolve();
+  OQD.act[id] = 'keep';
+  oqRenderDay();
+  return api('planAddBrands', Object.assign({ date: d.date, brandIds: [id] }, args || {})).then(function (r) {
+    delete OQD.act[id];
+    OQD.gone = OQD.gone.filter(function (g) { return g.id !== id; });
+    var res = (r && r.results || [])[0] || {};
+    toast(oqdAddText(res, d) || words || 'Added');
+    return oqdReload();
+  }).catch(function (e) { delete OQD.act[id]; toast(e.message); oqRenderDay(); });
+}
+
+// What an add to a coming day did, in words.
+function oqdAddText(res, d) {
+  var name = res.brandName || res.name || 'It';
+  if (res.added === false || res.refused) return name + ': ' + (res.reasonText || res.text || 'not added');
+  if (res.waits) return name + ' is on ' + oqdName(d) + ' but waits — the day is full (goes ' + sdDayName(res.waits) + ')';
+  if (res.state === 'going') return name + ' — ' + sdPlural(res.going || 0, 'person', 'people') + ' going ' + oqdName(d);
+  return name + ' — on ' + oqdName(d) + (res.reasonText ? ' · ' + res.reasonText : '');
 }
 
 // One person on a day's card: the name opens the brand page at them.
@@ -20360,12 +20447,22 @@ function oqdCard(b, d) {
   var more = '';
   if (!past && b.state !== 'blocked' && b.going > people.length) more += '<div class="oqd-more">+' + (b.going - people.length) + ' more, picked when the day opens</div>';
   if (!past && b.later) more += '<div class="oqd-more">+' + b.later + ' more next time — past the day’s room</div>';
+  // Change the day from here (Leo, Dec 15 2026: "make a queue for tomorrow
+  // that can easily be added and make it easy to remove brand too"): a
+  // planned brand comes off; the day's own pick can be kept or passed.
+  var busy = OQD.act[b.id];
+  var acts = past ? ''
+    : b.how === 'planned'
+      ? '<button class="btn-ghost sd-sm oqd-x" data-oqdoff="' + esc(b.id) + '"' + (busy ? ' disabled' : '') + ' title="Take ' + esc(b.name) + ' off ' + esc(oqdName(d)) + ' — its people go back to waiting">' + (busy ? 'Taking off…' : 'Take off') + '</button>'
+      : '<button class="btn-ghost sd-sm" data-oqdkeep="' + esc(b.id) + '"' + (busy ? ' disabled' : '') + ' title="Put it on ' + esc(oqdName(d)) + ' so it stays">' + (busy === 'keep' ? 'Keeping…' : 'Keep') + '</button>' +
+        '<button class="btn-ghost sd-sm oqd-x" data-oqdpass="' + esc(b.id) + '"' + (busy ? ' disabled' : '') + ' title="Off outreach for ' + esc(PASS_WORD) + ' — the day picks another">' + (busy === 'pass' ? 'Passing…' : 'Pass') + '</button>';
   return '<div class="oq-brand oqd-card' + (b.state === 'waits' || b.state === 'blocked' ? ' dim' : '') + '" data-oqdb="' + esc(b.id) + '">' +
     '<div class="oq-bh">' +
       '<span class="oq-bname" data-brand="' + esc(b.id) + '">' + esc(b.name) + '</span>' + rbTag(b.id) +
       (cat ? '<span class="oq-bcat">' + esc(cat) + '</span>' : '') +
       (past ? '' : sdLabel(((OQD.data || {}).labels || {})[b.id])) + tags +
       '<span class="oqd-right">' + right + '</span>' +
+      (acts ? '<span class="oqd-acts">' + acts + '</span>' : '') +
     '</div>' +
     (why ? '<div class="oqd-why">' + why + '</div>' : '') +
     (people.length ? '<div class="oq-rows">' + people.map(function (p) { return oqdPerson(b, p, past); }).join('') + '</div>' : '') +
@@ -20379,7 +20476,9 @@ function oqRenderDay() {
   var head = document.getElementById('queue-head');
   var d = oqdDay(OQD.day);
   // Gone since it was picked (a new week), or it is today now: the live list.
-  if (!d || !d.rows) { mode = 'today'; OQD.day = null; loadOutreach(); return; }
+  if (!d || !d.rows) { mode = 'today'; OQD.day = null; oqSyncMode(); loadOutreach(); return; }
+  // The add box's words follow the day (it adds to a coming day, never to one gone by).
+  oqSyncMode();
   document.getElementById('status-filters').style.display = 'none';
   document.getElementById('nextbest').innerHTML = '';
   var name = oqdName(d);
@@ -20410,17 +20509,28 @@ function oqRenderDay() {
       ' and can still change — put ' + (autos.length === 1 ? 'it' : 'them') + ' on the day (Week plan) or lock the day (Schedule) to keep ' + (autos.length === 1 ? 'it' : 'them') + '.');
   }
   if (d.cap < d.limit) notes += note('var(--ink-3)', 'LinkedIn’s weekly limit leaves this day ' + d.cap + '.');
+  var normal = (OQD.data && OQD.data.limit) || 35;
+  if (d.limit > normal) notes += note('#8fe0bb', 'This day takes up to ' + d.limit + ' — set just for ' + esc(name) + ' (other days stay at ' + normal + ').');
   head.innerHTML = 'Going out ' + esc(name) + ' — ' + esc(oqdTheme(d)) +
     ' <span class="n">' + d.people + ' of ' + d.cap + ' people · ' + sdPlural(d.brands || 0, 'brand', 'brands') + '</span>' +
-    '<button class="btn-ghost oqd-hbtn" data-oqdchange="' + esc(d.date) + '" title="Add, move or take off brands for ' + esc(name) + ' — opens ' +
-      (d.which === 'later' ? 'the Schedule' : 'Week plan with this day picked') + '">Change this day →</button>' +
+    '<button class="btn-ghost oqd-hbtn" data-oqdchange="' + esc(d.date) + '" title="Move brands between days — opens ' +
+      (d.which === 'later' ? 'the Schedule' : 'Week plan with this day picked') + '">Move brands on Week plan →</button>' +
     notes;
   var html;
-  if (!rows.length) {
-    html = '<div class="panel"><div class="empty"><h3>Nothing is set to go out yet</h3><p>Put brands on ' + esc(name) + ' from Week plan' +
+  if (!rows.length && !OQD.gone.some(function (g) { return g.date === d.date; })) {
+    html = '<div class="panel"><div class="empty"><h3>Nothing is set to go out yet</h3><p>Add brands with the box above, or from Week plan' +
       (d.list ? ' — it takes only your week list.' : d.cap > 0 ? '.' : ' — LinkedIn’s weekly limit leaves the day’s own picks no room.') + '</p></div></div>';
   } else {
-    html = going.length ? '<div data-oqsec="day">' + going.map(card).join('') + '</div>'
+    // Brands just taken off keep their place as one line (Undo), until
+    // they're back on the day.
+    var here = {};
+    rows.forEach(function (b) { here[b.id] = 1; });
+    var ghosts = OQD.gone.filter(function (g) { return g.date === d.date && !here[g.id]; });
+    var parts = going.map(card);
+    ghosts.slice().sort(function (a, b) { return a.pos - b.pos; }).forEach(function (g) {
+      parts.splice(Math.min(g.pos, parts.length), 0, oqdGoneHtml(g));
+    });
+    html = parts.length ? '<div data-oqsec="day">' + parts.join('') + '</div>'
       : '<div class="sd-empty">Nobody is set to go out on ' + esc(name) + ' yet.</div>';
     if (waits.length) {
       html += '<div class="count-head" style="margin-top:24px;color:var(--warn)">Waiting — planned, but past the day’s ' + d.limit +
@@ -20459,6 +20569,10 @@ function oqdRailHtml() {
   sec.addEventListener('click', function (e) {
     var t;
     if ((t = e.target.closest('[data-oqday]'))) { oqPickDay(t.getAttribute('data-oqday')); return; }
+    if ((t = e.target.closest('[data-oqdoff]'))) { oqdOff(t.getAttribute('data-oqdoff'), 'off'); return; }
+    if ((t = e.target.closest('[data-oqdpass]'))) { oqdOff(t.getAttribute('data-oqdpass'), 'pass'); return; }
+    if ((t = e.target.closest('[data-oqdkeep]'))) { oqdPut(t.getAttribute('data-oqdkeep')); return; }
+    if ((t = e.target.closest('[data-oqdundo]'))) { oqdPut(t.getAttribute('data-oqdundo'), null, 'Back on the day'); return; }
     if ((t = e.target.closest('[data-oqdchange]'))) {
       var key = t.getAttribute('data-oqdchange');
       var d = oqdDay(key);
@@ -29422,10 +29536,19 @@ document.getElementById('oq-new').addEventListener('click', function () { openNe
 
   function hide() { drop.style.display = 'none'; drop.innerHTML = ''; rows = []; forQ = ''; hl = 0; }
 
+  // The day it adds to: today, or the coming day open in the row of days
+  // (Dec 15 2026 — that day's queue can be changed in place).
+  function onDay() {
+    var d = mode === 'day' ? oqdDay(OQD.day) : null;
+    return d && d.when === 'coming' ? d : null;
+  }
+
   function render(q) {
+    var d = onDay();
+    var word = d ? 'Add to ' + oqdName(d).split(/[ ,]/)[0] : 'Add to today';
     var newRow = '<div class="oq-row-new" style="padding:10px 12px;font-size:13px;cursor:pointer;color:var(--accent-hi);font-weight:600;border-top:1px solid var(--border-soft)">+ Add “' + esc(q) + '” as a new brand</div>';
     drop.innerHTML = (rows.length ? rows.map(function (b, i) {
-      var btn = b.action === 'add' ? '<button class="btn-draft sd-sm" data-oqadd="' + esc(b.id) + '">Add to today</button>'
+      var btn = b.action === 'add' ? '<button class="btn-draft sd-sm" data-oqadd="' + esc(b.id) + '">' + word + '</button>'
         : b.action === 'addAnyway' ? '<button class="btn-ghost sd-sm" data-oqadd="' + esc(b.id) + '"' + (b.giant ? ' data-oqgiant="1"' : ' data-oqforce="1"') + ' title="' + (b.giant ? 'A giant — held back for now. This lets it go like any other brand.' : 'Already reached, or nobody reachable — your call') + '">Add anyway</button>'
         : '<button class="btn-ghost sd-sm" data-oqopen="' + esc(b.id) + '">Open brand</button>';
       var how = b.matched === 'aka' ? 'aka ' + b.aka : b.matched === 'fuzzy' ? 'did you mean this?' : '';
@@ -29444,8 +29567,9 @@ document.getElementById('oq-new').addEventListener('click', function () { openNe
     clearTimeout(timer);
     var mine = ++seq;
     if (q.length < 2) { hide(); return; }
+    var d = onDay();
     timer = setTimeout(function () {
-      api('searchPlanBrands', { q: q, date: nyKey() }).then(function (r) {
+      api('searchPlanBrands', { q: q, date: d ? d.date : nyKey() }).then(function (r) {
         if (mine !== seq) return;
         rows = r.brands || []; forQ = q; hl = 0;
         render(q);
@@ -29455,6 +29579,9 @@ document.getElementById('oq-new').addEventListener('click', function () { openNe
 
   function add(id, force, allowGiant) {
     hide(); box.value = '';
+    // A coming day: onto that day (planAddBrands), the way the Schedule's
+    // find box adds — a giant's Add anyway is Leo's yes for it.
+    if (onDay()) { oqdPut(id, allowGiant ? { allowGiants: [id] } : null); return; }
     var args = { brandId: id };
     if (force) args.force = true;
     if (allowGiant) args.allowGiant = true;

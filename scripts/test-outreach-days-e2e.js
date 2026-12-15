@@ -20,6 +20,11 @@
 //      days, and the server-only options never come from the wire.
 //   7. It only reads (no row, plan or Claude action written), and answers
 //      { unchanged } to the stamp it gave.
+//   8. One day can take more (setDayLimit — Leo, Dec 15 2026: "i want to do
+//      100 invites tomorrow"): that day's planned brands stop waiting, the
+//      Schedule, Plan my week and the row say its number, the other days stay
+//      at 35, and back to 35 the brands wait again; a day gone by, a day off
+//      and more than LinkedIn's week are refused.
 //
 // Run: E2E_DATABASE_URL=$(bash scripts/e2e-postgres.sh) node scripts/test-outreach-days-e2e.js
 // As another weekday (scripts/e2e-clock.js): E2E_SHIFT_DAYS=2 … node scripts/test-outreach-days-e2e.js
@@ -299,6 +304,64 @@ const ok = (name) => { n++; console.log('  ok — ' + name); };
     const r1 = await post('getOutreachDays', {});
     assert.match(r1.headers.get('server-timing') || '', /^getOutreachDays;dur=\d+$/);
     ok('nothing written; { unchanged } to its own stamp, the whole answer after a change');
+
+    // ---- 8. one day takes more ------------------------------------------------------
+    const waitsOn = (plan, k) => plan.days.find(d => d.date === k).pinned.filter(p => p.waits).map(p => p.id)
+    assert.ok(waitsOn(await data('getOutreachPlan', {}), d1).length >= 1, 'at 35, brands wait on ' + d1)
+    const set = await data('setDayLimit', { date: d1, limit: 100 })
+    assert.deepEqual([set.ok, set.before, set.limit, set.days.map(d => [d.date, d.limit])], [true, 35, 100, [[d1, 100]]])
+    const p100 = await data('getOutreachPlan', {})
+    const day100 = p100.days.find(d => d.date === d1)
+    assert.equal(day100.limit, 100, 'the Schedule says the day’s number')
+    assert.deepEqual(waitsOn(p100, d1), [], 'nothing waits once the day takes 100: ' + JSON.stringify(day100.pinned.map(p => [p.id, p.going, p.waits])))
+    assert.ok(day100.total > 35 && day100.total <= 100, 'more than 35 go: ' + day100.total)
+    assert.ok(day100.cap > 35, 'the day’s room is past 35 (what LinkedIn’s week leaves it): ' + day100.cap)
+    assert.ok(p100.days.filter(d => d.date !== d1).every(d => d.limit === 35), 'every other day stays at 35')
+    const od100 = await data('getOutreachDays', {})
+    const row100 = od100.days.find(d => d.date === d1)
+    assert.deepEqual([row100.limit, row100.waiting, od100.limit], [100, 0, 35], 'the row: that day 100, the normal day 35')
+    assert.equal(row100.cap, day100.cap, 'the same room as the Schedule')
+    const pw = await data('planWeek', {})
+    const pwDay = (pw.days || []).find(d => d.date === d1)
+    if (pwDay) assert.equal(pwDay.over, Math.max(0, pwDay.total - 100), 'Plan my week counts the day against its own number')
+    assert.equal(await prisma.claudeAction.count({ where: { fn: 'setDayLimit' } }), 1, 'a change Claude made is kept for Claude’s day')
+    assert.match((await prisma.claudeAction.findFirst({ where: { fn: 'setDayLimit' } })).text, /sends up to 100 \(was 35\)/)
+    // Refused: a day gone by, a day nothing goes out, past LinkedIn's week.
+    for (const [args, re] of [
+      [{ date: shift(today, -1), limit: 100 }, /today or a coming day/],
+      [{ date: [...thisWeek, ...nextWeek].find(k => k > today && dow(k) === 6) || shift(today, 7 - ((dow(today) + 1) % 7)), limit: 50 }, /isn't a sending day/],
+      [{ date: d1, limit: 101 }, /1 to 100/],
+    ]) {
+      const r = await post('setDayLimit', args)
+      const j = await r.json()
+      assert.ok(j.ok === false || (j.data && j.data.ok === false), 'refused: ' + JSON.stringify(args))
+      assert.match(j.error || j.data.error, re)
+    }
+    // Back to 35: the same brands wait again.
+    const back = await data('setDayLimit', { date: d1, limit: null })
+    assert.deepEqual([back.limit, back.days], [35, []])
+    assert.ok(waitsOn(await data('getOutreachPlan', {}), d1).length >= 1, 'back at 35, they wait again')
+    ok('one day takes 100: nothing waits, the Schedule and the row say so, other days stay at 35; refused for a day gone by, a day off, past the week')
+
+    // Today at 100: its planned brands go into today's list past the 35
+    // (what the LinkedIn tab stamps the morning of a 100 day).
+    if (tueThu(today)) {
+      const planRow = await prisma.setting.findUnique({ where: { key: 'outreachPlan' } })
+      const plan = JSON.parse(planRow.value)
+      const ids = (p100.days.find(d => d.date === d1).pinned || []).filter(p => p.state === 'going').map(p => p.id)
+      const want = (p100.days.find(d => d.date === d1).pinned || []).filter(p => p.state === 'going').reduce((t, p) => t + p.going, 0)
+      assert.ok(want > 35, 'more than 35 people on the day: ' + want)
+      plan[today] = { category: null, brandIds: ids }
+      plan[d1] = { category: plan[d1]?.category ?? null, brandIds: [] }
+      await setting('outreachPlan', plan)
+      await data('setDayLimit', { date: today, limit: 100 })
+      const tq = await data('getTodayQueue', {})
+      const listed = await prisma.target.count({ where: { brandId: { in: ids }, queuedFor: { not: null }, status: { in: ['queued', 'drafted'] } } })
+      assert.equal(tq.cap, 100, 'today’s list says 100')
+      assert.deepEqual(tq.plannedWaiting || [], [], 'no planned brand waits')
+      assert.equal(listed, want, 'every planned brand’s people are in today’s list: ' + listed + ' of ' + want)
+      ok('today at 100: all ' + want + ' people from ' + ids.length + ' planned brands go into today’s list')
+    }
 
     console.log(n + ' checks passed');
   } finally {

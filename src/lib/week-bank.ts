@@ -177,10 +177,11 @@ export function planWeeks(today: string, isSending: (key: string) => boolean): A
 // that day. Days in date order; each is counted full for the days after it.
 // counts = invites per day outside these days (what went out, today and
 // the Schedule's other days).
-export function weekRooms(days: Array<{ date: string; kept: number }>, counts: ReadonlyMap<string, number>, daily: number): Array<{ date: string; cap: number; room: number }> {
+// daily = the most a day sends (35), or per day (one Leo gave more — setDayLimit).
+export function weekRooms(days: Array<{ date: string; kept: number }>, counts: ReadonlyMap<string, number>, daily: number | ((date: string) => number)): Array<{ date: string; cap: number; room: number }> {
   const c = new Map(counts)
   return [...days].sort((a, b) => a.date.localeCompare(b.date)).map(d => {
-    const cap = weekCap(d.date, c, daily)
+    const cap = weekCap(d.date, c, typeof daily === 'function' ? daily(d.date) : daily)
     c.set(d.date, Math.max(cap, d.kept))
     return { date: d.date, cap, room: Math.max(0, cap - d.kept) }
   })

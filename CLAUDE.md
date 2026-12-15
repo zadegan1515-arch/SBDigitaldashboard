@@ -630,7 +630,15 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   Thin 1..need-1, No one reachable 0. A brand goes out **whole**,
   opened to its thread count (`previewBrandPicks` mirrors `queueBrandTargets` without writing;
   `fillWholeBrands` is shared by the preview and `getTodayQueue`, so what the Schedule says is what
-  the LinkedIn tab stamps; a day never passes **35** — `DAILY_SEND_LIMIT` in route.ts (Leo, Nov 15 2026: "fill the sending days this week
+  the LinkedIn tab stamps; a day never passes **35** — unless Leo gives one day more: **`setDayLimit({ date, limit })`** (Leo, Dec 15 2026: "i
+  want to do 100 invites tomorrow"; 1 to 100, null / 35 = back to 35; today or a coming sending day; Setting
+  `outreachDayLimits` = { day: { n, at, by } }, past days drop out; a ClaudeAction; no button — Claude runs it with
+  `node scripts/cc.mjs setDayLimit '{"date":"…","limit":100}'`). `dayLimit(day)` replaces the flat number for that day
+  everywhere a day's room is read: queuePlannedToday's stamp, the Schedule's waits / ready / over / `days[].limit`,
+  weekCap's daily part (so LinkedIn's 100 a week still leaves the week's other days nothing), Plan my week (`WeekDayIn.cap`),
+  getTodayQueue's `cap` / handSpots, planAddPreview, Fill to N, getOutreachDays' `limit`; loaded before every /api/data
+  handler with the category priority (`loadDayLimits`), in scheduleStamp's settings; the LinkedIn tab's day view says
+  "This day takes up to 100 — set just for <day>" (`test-outreach-days.js` 9, `test-outreach-days-e2e.js` 8) — `DAILY_SEND_LIMIT` in route.ts (Leo, Nov 15 2026: "fill the sending days this week
   with best fit brands (35 a day)"; it was 30 since Sep 28 2026, 20 before — wherever these notes still say "the day's 30",
   "Fill to 30" or "the flat 30", read 35; Elizabeth's `REP_DAILY` stays 30); a normal Tue–Thu is 35 + 35 + 30 = 100,
   the third day stopped by LinkedIn's week (`weekCap`); the page shows the server's number via `sdCap()` / `SENT_TODAY.cap`, never a literal;
@@ -1087,10 +1095,17 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   planned brands nobody can go at sit under **Planned, but won't go out** with the Schedule's reason; a week-list day and
   a day LinkedIn's week cuts short say so. **A day gone by**: "Went out Tue Dec 1 · 33 invited · 12 brands", each person
   with what became of the invite (Invited / Accepted ✓ / Replied ✓ / Withdrawn since …). The rail's card follows the day
-  (`oqdRailHtml`: n of cap going, brands, waiting, won't go, open spots). While a day is open the add box, Brands not
-  reached yet, Fill and Cap to top 3 are away (`#outreach.oq-dayview`) — they're today's. **Nothing is queued, sent or
-  moved from a day view**; **Change this day →** opens Week plan with that day picked (`WP.day`; a Later day → the
-  Schedule). The picked day survives a refresh and Back from a brand page; one that has gone (a new week) or become today
+  (`oqdRailHtml`: n of cap going, brands, waiting, won't go, open spots). While a day is open Brands not reached yet,
+  Fill, + New brand and Cap to top 3 are away (`#outreach.oq-dayview`) — they're today's. **A coming day is changed in
+  place** (Leo, Dec 15 2026: "make a queue for tomorrow that can easily be added and make it easy to remove brand too"):
+  the add box above the list adds to the day on screen (its placeholder names it; `searchPlanBrands` for that date, **Add
+  to Wed** = `planAddBrands({ date, brandIds })`, a giant's Add anyway = `allowGiants`; never into today's list); a planned
+  brand's **Take off** = `planRemoveBrand` and its card stays in place as "Taken off <day> · its people go back to waiting ·
+  **Undo**" (`OQD.gone`, `oqdGoneHtml`; Undo = planAddBrands back), so the next click never lands on the brand below; the
+  day's own pick has **Keep** (pins it) and **Pass** (a month, passBrandToday — undone on the brand page). Each write reads
+  the days again (`oqdReload`, stamp cleared). A day gone by has no add box and no buttons (`#outreach.oq-daypast`).
+  Nothing is sent from a day view; **Move brands on Week plan →** (was Change this day) opens Week plan with that day
+  picked (`WP.day`; a Later day → the Schedule). The picked day survives a refresh and Back from a brand page; one that has gone (a new week) or become today
   falls back to the live list. Data = **`getOutreachDays({ since })`** (read-only — a `get…` read, never a ClaudeAction;
   rules pure in `src/lib/outreach-days.ts`: `rowDays`, `comingDay`, `pastDay`, `findContact`): a coming day **is the
   Schedule's own answer** — it calls `getOutreachPlan` with two server-only options (`__` arguments never come from the
@@ -1106,8 +1121,8 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   scripts/test-outreach-days.js` (page; `SHOTS=<dir>` saves screenshots), `E2E_DATABASE_URL=$(bash scripts/e2e-postgres.sh)
   node scripts/test-outreach-days-e2e.js` (real handlers; it follows the real weekday — `E2E_SHIFT_DAYS=n` runs the local
   server n days on through `scripts/e2e-clock.js`, e.g. 2 from a Monday to see a day gone by and today as a sending day).
-  **Not built** (ask Leo before adding): changing a coming day from here (add / take off / move), and a copy of a coming
-  day's people for Zach.
+  **Not built** (ask Leo before adding): moving a brand to another day from the day view, changing how many people a brand
+  sends from there, and a copy of a coming day's people for Zach.
 - **Outreach lists** (Leo, Sep 2026: "the list i have planned out so i can send to zach for approval" +
   "a list of companies and the number of people i reached"): **Plan for Zach** / **What went out** buttons
   on Outreach → LinkedIn's header and the Schedule's top row open one window (`olOpen`, `ol*` in app.html)

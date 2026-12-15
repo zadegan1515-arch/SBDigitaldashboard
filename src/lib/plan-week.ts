@@ -174,7 +174,8 @@ export type WeekCand = { id: string; category: string | null; ready: boolean; si
 // the day doesn't count it (the Schedule's own rule, route.ts waitingOnDay).
 // list: the day takes only brands from Leo's week list (Outreach → Week
 // plan, src/lib/week-bank.ts) — Plan my week keeps its pins and adds nothing.
-export type WeekDayIn = { date: string; kept: Array<{ id: string; going: number; waits?: boolean; big?: boolean }>; category: string | null; list?: boolean }
+// cap = the most this day sends when it isn't the plan's `cap` (a day Leo gave more — setDayLimit).
+export type WeekDayIn = { date: string; kept: Array<{ id: string; going: number; waits?: boolean; big?: boolean }>; category: string | null; list?: boolean; cap?: number }
 export type WeekSource = 'yours' | 'asked' | 'picked' | 'bestfit' | 'full' | 'none' | 'list'
 export type WeekDayOut = {
   date: string
@@ -251,7 +252,7 @@ export function planWeekDays(opts: {
   return opts.days.map(day => {
     // A pin that waits goes on the next sending day: not this day's.
     const keptPeople = day.kept.reduce((n, k) => n + (k.waits ? 0 : k.going), 0)
-    const dayCap = counts ? weekCap(day.date, counts, cap) : cap
+    const dayCap = counts ? weekCap(day.date, counts, day.cap ?? cap) : day.cap ?? cap
     const room = day.list ? 0 : Math.max(0, dayCap - keptPeople)
     let category = day.category
     let source: WeekSource = day.list ? 'list' : category ? 'yours' : room === 0 ? 'full' : 'none'

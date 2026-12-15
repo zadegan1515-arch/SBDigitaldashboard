@@ -204,6 +204,34 @@ const FIRST_MESSAGE_MAX = 600
 // shows the weekly-limit warning or asks to verify the account, drop this
 // back to 10 for a week.
 const DAILY_SEND_LIMIT = 35
+// One day can take more (Leo, Dec 15 2026: "i want to do 100 invites
+// tomorrow"): Setting outreachDayLimits = { day: { n, at, by } }, set with
+// setDayLimit. Only that day's number moves — the queue's stamp, the
+// Schedule's waits, "Add to today" and the day views all read dayLimit(day);
+// LinkedIn's 100 a week still holds the system's own picks (weekCap), so a
+// 100 day leaves the week's other days nothing. Read before every /api/data
+// handler (POST, with the category priority); days gone by drop out.
+const DAY_LIMITS_KEY = 'outreachDayLimits'
+type DayLimitLog = { n: number; at: string; by: string }
+let dayLimitsMemo: Map<string, number> = new Map()
+function parseDayLimits(raw: unknown, today: string): Map<string, DayLimitLog> {
+  const out = new Map<string, DayLimitLog>()
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [k, v] of Object.entries(raw as Record<string, any>)) {
+    const n = Math.round(Number(v?.n))
+    if (isDayKey(k) && k >= today && n >= 1 && n <= LINKEDIN_WEEK_LIMIT) out.set(k, { n, at: String(v?.at ?? ''), by: String(v?.by ?? '') })
+  }
+  return out
+}
+async function loadDayLimits(): Promise<Map<string, DayLimitLog>> {
+  const logs = parseDayLimits(await readJsonSetting<unknown>(prisma, DAY_LIMITS_KEY, {}), localDayKey())
+  dayLimitsMemo = new Map([...logs].map(([k, v]) => [k, v.n]))
+  return logs
+}
+// The most a day sends: 35, or the number Leo gave that one day.
+function dayLimit(key: string): number {
+  return dayLimitsMemo.get(key) ?? DAILY_SEND_LIMIT
+}
 // A deal's stages, in order (the Deals board, Results, In talks → Deal stage).
 const DEAL_STAGES = ['conversation', 'proposal', 'verbal', 'closed', 'lost'] as const
 
@@ -1853,8 +1881,8 @@ async function carryBrands(unsent: Map<string, Unsent>, to: string, plan: Outrea
       for (const b of ownBrands) size.set(b.id, planRefusal(b, q, to) ? 0 : previewBrandPicks(b, { forToday: false, dayStart, day: to, extras: q.extras, chosen: q.chosen }).people.length)
       for (const m of r.moved) size.set(m.id, m.people)
       const sizeOf = (id: string) => size.get(id) ?? 0
-      const before = waitingOnDay(own, sizeOf)
-      const after = waitingOnDay(r.dayIds, sizeOf)
+      const before = waitingOnDay(own, sizeOf, dayLimit(to))
+      const after = waitingOnDay(r.dayIds, sizeOf, dayLimit(to))
       for (const b of ownBrands) if (after.has(b.id) && !before.has(b.id)) nowWait.push({ id: b.id, name: b.name })
       for (const m of r.moved) if (after.has(m.id)) movedWait.push(m.name)
     }
@@ -2026,7 +2054,7 @@ async function readRefileLog(): Promise<RefileLog | null> {
 async function scheduleStamp(): Promise<string> {
   const keys = ['outreachPlan', 'outreachExtraDays', SKIP_DAYS_KEY, GIANTS_KEY, CARRY_KEY, CARRY_DONE_KEY,
     DAY_CLOSED_KEY, AUTO_QUEUED_KEY, PLAN_WEEK_KEY, DAY_THEME_KEY, CATEGORY_PRIORITY_KEY, OPENED_TODAY_KEY, CHOSEN_KEY,
-    LIST_DAYS_KEY, BANK_KEY, DROPPED_KEY]
+    LIST_DAYS_KEY, BANK_KEY, DROPPED_KEY, DAY_LIMITS_KEY]
   const rows = await prisma.$queryRaw<Array<{ s: string }>>`
     SELECT concat_ws('|',
       (SELECT count(*)::text || ':' || coalesce(max("updatedAt")::text, '') FROM "Brand"),
@@ -2095,13 +2123,13 @@ function pinRestOfSitting(plan: OutreachPlan, b: PlanBrand, extras: ExtraDays): 
 // brands while they fit in the day's 30 — the rule getOutreachPlan shows
 // and queuePlannedToday stamps by. A brand added to a day goes last, so
 // only brands being added can end up waiting because of an add.
-function waitingOnDay(order: string[], sizeOf: (id: string) => number): Set<string> {
+function waitingOnDay(order: string[], sizeOf: (id: string) => number, limit: number): Set<string> {
   const out = new Set<string>()
   let used = 0
   for (const id of order) {
     const n = sizeOf(id)
     if (n <= 0) continue
-    if (used + n > DAILY_SEND_LIMIT) out.add(id)
+    if (used + n > limit) out.add(id)
     else used += n
   }
   return out
@@ -2123,7 +2151,7 @@ async function todayWeekCap(): Promise<number> {
     const k = localDayKey(t.sentAt!)
     counts.set(k, (counts.get(k) ?? 0) + 1)
   }
-  return weekCap(today, counts, DAILY_SEND_LIMIT)
+  return weekCap(today, counts, dayLimit(today))
 }
 
 // The same for a day being opened as a sending day (the "adds it as a
@@ -2134,7 +2162,7 @@ async function openingRoom(date: string): Promise<number> {
   const counts = new Map<string, number>(
     Object.entries(cur?.linkedinWeek?.sentByDay ?? {}).map(([k, v]) => [k, Number(v) || 0] as [string, number]))
   for (const d of cur?.days ?? []) counts.set(d.date, Number(d.total) || 0)
-  return weekCap(date, counts, DAILY_SEND_LIMIT)
+  return weekCap(date, counts, dayLimit(date))
 }
 
 // The last category change (planApplyCategory), so Undo can put the day
@@ -2378,7 +2406,7 @@ async function planAddCore(plan: OutreachPlan, date: string, brandIds: unknown, 
     const others = day.brandIds.filter(id => !size.has(id))
     const rest = others.length ? await prisma.brand.findMany({ where: { id: { in: others } }, select: PLAN_BRAND_SELECT }) : []
     for (const b of rest) size.set(b.id, planRefusal(b, q, date) ? 0 : previewBrandPicks(b, { forToday: false, dayStart, day: date }).people.length)
-    const waiting = waitingOnDay(day.brandIds, id => size.get(id) ?? 0)
+    const waiting = waitingOnDay(day.brandIds, id => size.get(id) ?? 0, dayLimit(date))
     if (waiting.size) {
       const to = nextSendingAfter(date, await readExtraDays()) ?? 'later'
       for (const { b, result } of addedBrands) if (waiting.has(b.id)) result.waits = to
@@ -2482,13 +2510,13 @@ async function planAddPreview(plan: OutreachPlan, date: string, brandIds: unknow
     }
     for (const r of results) if (r.added) size.set(r.brandId, r.state === 'going' ? r.going : 0)
     // In the day's order, the added ones last: the ones past the 30 wait.
-    const waiting = waitingOnDay(dayIds, id => size.get(id) ?? 0)
+    const waiting = waitingOnDay(dayIds, id => size.get(id) ?? 0, dayLimit(date))
     if (waiting.size) {
       const to = nextSendingAfter(date, q.extras) ?? 'later'
       for (const r of results) if (r.added && waiting.has(r.brandId)) r.waits = to
     }
   }
-  return { forToday, results, dayPeople, cap: DAILY_SEND_LIMIT }
+  return { forToday, results, dayPeople, cap: dayLimit(date) }
 }
 
 // Today's planned brands (Schedule) into today's queue, in the order Leo
@@ -2561,7 +2589,7 @@ async function queuePlannedToday(planDay: PlanDay | null, opts: { dryRun?: boole
     // Who it adds: the preview names the people already listed too, and
     // they are counted in `used` already.
     const size = Math.max(0, previewBrandPicks(b, { forToday: true, dayStart }).people.length - inList)
-    if (size > 0 && used + size > DAILY_SEND_LIMIT) {
+    if (size > 0 && used + size > dayLimit(localDayKey())) {
       waiting.push({ brandId: bid, brandName: b.name, people: size })
       continue
     }
@@ -3841,8 +3869,8 @@ function weekColumns(keys: string[], cur: any, marks: Record<string, ListDayMark
       autoPeople: autoRows.reduce((n: number, r: any) => n + (Number(r.going) || 0), 0),
     }
   })
-  const rooms = new Map(weekRooms(cols.map(c => ({ date: c.date, kept: c.keptPeople })), counts, DAILY_SEND_LIMIT).map(r => [r.date, r]))
-  return cols.map(c => ({ ...c, cap: rooms.get(c.date)?.cap ?? DAILY_SEND_LIMIT, room: rooms.get(c.date)?.room ?? 0 }))
+  const rooms = new Map(weekRooms(cols.map(c => ({ date: c.date, kept: c.keptPeople })), counts, dayLimit).map(r => [r.date, r]))
+  return cols.map(c => ({ ...c, cap: rooms.get(c.date)?.cap ?? dayLimit(c.date), room: rooms.get(c.date)?.room ?? 0 }))
 }
 
 // ---------------------------------------------------------------
@@ -5819,7 +5847,7 @@ const handlers: Record<string, Handler> = {
       const nameOf = new Map(names.map(b => [b.id, b.name]))
       todo = {
         sendingDay: isSendingKey(today, extras),
-        cap: DAILY_SEND_LIMIT,
+        cap: dayLimit(today),
         category: plan[today]?.category ?? null,
         planned: ids.filter(id => nameOf.has(id)).map(id => ({ id, name: nameOf.get(id)! })),
         queued,
@@ -6816,7 +6844,7 @@ const handlers: Record<string, Handler> = {
     // "Add to today" is a hand add: it is held to the flat 30, not to what
     // LinkedIn's week leaves the automatic picks (Leo, Oct 12 2026) — the
     // page warns when the week is what's short (review fix, Oct 13 2026).
-    const handSpots = sendingDay ? Math.max(0, DAILY_SEND_LIMIT - sentToday - handPicked.length - newIds.length) : 0
+    const handSpots = sendingDay ? Math.max(0, dayLimit(todayKey) - sentToday - handPicked.length - newIds.length) : 0
     // (A full day never read its brands: those are read here.)
     const moreGroups = groups.filter(g => !queuedBrands.has(g.id) && !g.held && (g.people === null || g.people.length > 0)).slice(0, 12)
     const moreLoad = moreGroups.filter(g => !g.people).map(g => g.id)
@@ -6864,7 +6892,7 @@ const handlers: Record<string, Handler> = {
     ])
 
     return {
-      plannedSkipped, sentToday, cap: DAILY_SEND_LIMIT,
+      plannedSkipped, sentToday, cap: dayLimit(todayKey),
       // What the automatic fill fills today to (LinkedIn's week, above).
       dayCap,
       // Planned for today but past the day's 30 in the Schedule's order:
@@ -10649,7 +10677,7 @@ const handlers: Record<string, Handler> = {
           // in the day's stamped number).
           const adds = (card as { pendingAdds?: number }).pendingAdds ?? card.going
           if (card.state === 'going' && (!isToday || card.pendingQueue)) {
-            if (pinUsed + adds > DAILY_SEND_LIMIT) card.waits = waitsTo ?? 'later'
+            if (pinUsed + adds > dayLimit(key)) card.waits = waitsTo ?? 'later'
             else pinUsed += adds
           }
           // Waiting on the one day for the rest of its first outreach: the
@@ -10679,7 +10707,7 @@ const handlers: Record<string, Handler> = {
       // The automatic rows fill only to what LinkedIn's week leaves this
       // day (30 on a normal Tue–Thu, about 10 on an extra Friday after
       // one); pinned brands are counted against the flat 30 above.
-      const autoCap = weekCap(key, weekCounts, DAILY_SEND_LIMIT)
+      const autoCap = weekCap(key, weekCounts, dayLimit(key))
       const room = Math.max(0, autoCap - plannedCount - sentUsed - (isToday ? stampedToday.length : 0))
       // A brand passed for today is out of today's preview and back in
       // every later day's.
@@ -10864,9 +10892,11 @@ const handlers: Record<string, Handler> = {
         // "Fill to N" and open spots read it.
         cap: autoCap,
         bigs: bigsOnDay,
-        ready: Math.min(DAILY_SEND_LIMIT, total),
+        ready: Math.min(dayLimit(key), total),
         total,
-        over: Math.max(0, total - DAILY_SEND_LIMIT),
+        over: Math.max(0, total - dayLimit(key)),
+        // The most the day sends: 35, or the number Leo gave it (setDayLimit).
+        limit: dayLimit(key),
         sent: sentUsed,
         sentPeople: sentByDay[key] ?? [],
         pinned,
@@ -11134,7 +11164,7 @@ const handlers: Record<string, Handler> = {
         extra: !!d?.extra, list: !!d?.list, category: d?.category ?? BEST_FIT_DAY,
         // What the day's own picks fill it to (35, or what LinkedIn's week
         // leaves it), and the most a day holds.
-        cap: d?.cap ?? DAILY_SEND_LIMIT, limit: DAILY_SEND_LIMIT,
+        cap: d?.cap ?? dayLimit(r.date), limit: dayLimit(r.date),
       }
       if (r.when === 'today') {
         // Today is the tab's live list: only how full the day is.
@@ -11278,7 +11308,7 @@ const handlers: Record<string, Handler> = {
         const order = plan[pinnedOn]?.brandIds ?? []
         const onDay = await prisma.brand.findMany({ where: { id: { in: order } }, select: PLAN_BRAND_SELECT })
         const size = new Map(onDay.map(o => [o.id, planRefusal(o, q, pinnedOn) ? 0 : previewBrandPicks(o, { forToday: false, dayStart, day: pinnedOn }).people.length]))
-        if (waitingOnDay(order, id => size.get(id) ?? 0).has(b.id)) waits = nextSendingAfter(pinnedOn, extras) ?? 'later'
+        if (waitingOnDay(order, id => size.get(id) ?? 0, dayLimit(pinnedOn)).has(b.id)) waits = nextSendingAfter(pinnedOn, extras) ?? 'later'
       }
     }
     return {
@@ -11774,7 +11804,7 @@ const handlers: Record<string, Handler> = {
       const next = weekDays[i + 1]?.key ?? nextSendingAfter(d.key, extras)
       const order = [...(carriedIn.get(d.key) ?? []), ...ownOf(d.key)]
       const goingOf = new Map(order.map(k => [k.id, k.going]))
-      const waiting = waitingOnDay(order.map(k => k.id), id => goingOf.get(id) ?? 0)
+      const waiting = waitingOnDay(order.map(k => k.id), id => goingOf.get(id) ?? 0, dayLimit(d.key))
       const list = order.map(k => ({ ...k, waits: waiting.has(k.id), waitsTo: waiting.has(k.id) ? next : null }))
       kept.set(d.key, list)
       if (weekDays[i + 1]) {
@@ -11797,6 +11827,7 @@ const handlers: Record<string, Handler> = {
         kept: kept.get(d.key)!.map(k => { const b = brandById.get(k.id); return { ...k, big: !!b && isBigBrand(b) } }),
         category: forceBest.has(d.key) || plan[d.key]?.category === BEST_FIT_DAY ? null : plan[d.key]?.category ?? null,
         list: listDays.has(d.key),
+        cap: dayLimit(d.key),
       })),
       // A Skip category is never picked or topped up from; a Best fit day
       // takes only what the Schedule's Best fit would (bestFitEligible).
@@ -11812,7 +11843,6 @@ const handlers: Record<string, Handler> = {
       related: RELATED_CATEGORIES,
       counts: weekCounts,
     })
-    const cap = DAILY_SEND_LIMIT
     const out = plannedDays.map(d => {
       const last = d.category ? lastSent.get(d.category) : undefined
       const r = d.category ? rates.raw.get(d.category) : undefined
@@ -11850,7 +11880,7 @@ const handlers: Record<string, Handler> = {
         // leaves (an extra Friday after a full week: about 10).
         cap: d.cap,
         open: Math.max(0, d.cap - d.total),
-        over: Math.max(0, d.total - cap),
+        over: Math.max(0, d.total - dayLimit(d.date)),
       }
     })
 
@@ -12394,6 +12424,36 @@ const handlers: Record<string, Handler> = {
     return { ok: true, date, list: !!marks[date] }
   },
 
+  // One day's most (Leo, Dec 15 2026: "i want to do 100 invites tomorrow"):
+  // { date, limit } — 1 to LinkedIn's 100 a week; null, 0 or 35 = back to 35.
+  // Today or a coming sending day only. The queue, the Schedule and the
+  // LinkedIn tab read it from the next request (dayLimit).
+  async setDayLimit({ date, limit, __user }: any) {
+    const today = localDayKey()
+    if (!isDayKey(date) || date < today) return { ok: false, error: 'Pick today or a coming day.' }
+    const extras = await readExtraDays()
+    const n = limit == null || limit === '' ? 0 : Math.round(Number(limit))
+    if (n && !isSendingKey(date, extras)) return { ok: false, error: `${dayLabel(date)} isn't a sending day.` }
+    if (!Number.isFinite(n) || n < 0 || n > LINKEDIN_WEEK_LIMIT) return { ok: false, error: `A day takes 1 to ${LINKEDIN_WEEK_LIMIT} (LinkedIn's week).` }
+    const before = dayLimit(date)
+    const next = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${DAY_LIMITS_KEY}))::text`
+      const row = await tx.setting.findUnique({ where: { key: DAY_LIMITS_KEY } })
+      let v: unknown = null
+      try { v = row ? JSON.parse(row.value) : null } catch { v = null }
+      const logs = parseDayLimits(v, today)
+      if (!n || n === DAILY_SEND_LIMIT) logs.delete(date)
+      else logs.set(date, { n, at: new Date().toISOString(), by: String(__user ?? '') })
+      const value = JSON.stringify(Object.fromEntries(logs))
+      await tx.setting.upsert({ where: { key: DAY_LIMITS_KEY }, create: { key: DAY_LIMITS_KEY, value }, update: { value } })
+      return logs
+    })
+    dayLimitsMemo = new Map([...next].map(([k, v]) => [k, v.n]))
+    return {
+      ok: true, date, label: dayLabel(date), before, limit: dayLimit(date), normal: DAILY_SEND_LIMIT,
+      days: [...next].map(([d, l]) => ({ date: d, label: dayLabel(d), limit: l.n })),
+    }
+  },
   async setExtraSendingDay({ date, on, preview = false }: any) {
     if (!isDayKey(date)) throw new Error('Bad date')
     const today = localDayKey()
@@ -12565,7 +12625,7 @@ const handlers: Record<string, Handler> = {
         whole: !!dst && shape.whole, category: fromDay.category ?? null,
         categoryLost: dst ? shape.categoryLost : fromDay.category ?? null,
         toCategory: toCat, offTheme,
-        results, dayPeople: p?.dayPeople ?? 0, cap: DAILY_SEND_LIMIT,
+        results, dayPeople: p?.dayPeople ?? 0, cap: dst ? dayLimit(dst) : DAILY_SEND_LIMIT,
         resat,
         expect: sig,
       }
@@ -13461,10 +13521,10 @@ const handlers: Record<string, Handler> = {
     const brands = [...new Set(fresh.map(t => t.brand.name))]
     const sentToday = await prisma.target.count({ where: { sentAt: { gte: startOfDay } } })
     // 0 is an answer (LinkedIn's week used up), not a missing one.
-    const dayCap = typeof r?.dayCap === 'number' ? r.dayCap : DAILY_SEND_LIMIT
+    const dayCap = typeof r?.dayCap === 'number' ? r.dayCap : dayLimit(localDayKey())
     // The week leaves nothing for automatic picks today: say that, not
     // "30 open, nothing fits" (review fix, Oct 13 2026).
-    if (!fresh.length && dayCap < DAILY_SEND_LIMIT && dayCap - sentToday <= 0) {
+    if (!fresh.length && dayCap < dayLimit(localDayKey()) && dayCap - sentToday <= 0) {
       return { added: 0, shortBy: 0, theme, weekFull: true, dayCap }
     }
     const shortBy = Math.max(0, dayCap - sentToday - after.length)
@@ -19668,7 +19728,7 @@ export async function POST(req: NextRequest) {
     const t0 = Date.now()
     // Leo's category priority, before any brand's number is worked out
     // (topCat: a Top category's brand opens with four). Kept a minute.
-    await loadCategoryPriority()
+    await Promise.all([loadCategoryPriority(), loadDayLimits()])
     const data = await handler(a)
     // Someone just said they don't want to continue: if they (or their brand)
     // are in an Instantly campaign, they come out now, not at the next sync.
