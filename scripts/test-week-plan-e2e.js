@@ -496,6 +496,79 @@ const ok = (name) => { n++; console.log('  ok — ' + name); };
     assert.ok(/outside the US/.test(tq.targets.find(t => t.brandId === 'usco3' && t.contact?.title === 'UK Partnerships Manager')?.problem || ''), 'the LinkedIn tab too');
     ok('the normal queue: people outside the US left out at a US company (new, waiting, the preview alike), picked at a company based abroad, flagged when queued by hand');
 
+    // ── The week board (Dec 19 2026): four weeks, a week off and back, a day
+    // out and back, a day added, planned beside what went out ──────────────
+    {
+      for (const id of ['wk1', 'wk2', 'wk3']) await mk(id, 'Week ' + id, 'energy', { salesCents: BigInt(70 * M) });
+      let wb = await data('weekBank', {});
+      assert.equal(wb.board.length, 4, 'four weeks on the board');
+      assert.ok(wb.weeks.length >= 3, 'the coming days reach three weeks out: ' + wb.weeks.length);
+      const sendOf = (w) => w.days.filter(d => d.kind === 'send').map(d => d.date);
+      const wk = wb.board[1]; // next week
+      const [d1, d2] = sendOf(wk);
+      const after = sendOf(wb.board[2]);
+      await data('planAddBrands', { date: d1, brandIds: ['wk1'] });
+      await data('planAddBrands', { date: d2, brandIds: ['wk2'] });
+      // Take the week off: preview first, nothing written.
+      const pv = await data('skipWeek', { week: wk.start });
+      assert.equal(pv.preview, true);
+      assert.deepEqual(pv.days.slice(0, 2).map(d => [d.date, d.to, d.brands.map(b => b.id).filter(id => /^wk/.test(id))]), [[d1, after[0], ['wk1']], [d2, after[1], ['wk2']]], 'each day into the same place the next week');
+      wb = await data('weekBank', {});
+      assert.ok(sendOf(wb.board[1]).length >= 2, 'the preview wrote nothing');
+      const stale = await data('skipWeek', { week: wk.start, confirm: true, expect: 'nope' });
+      assert.equal(stale.stale, true, 'a stale preview is shown again');
+      const done = await data('skipWeek', { week: wk.start, confirm: true, expect: pv.expect });
+      assert.equal(done.ok, true);
+      wb = await data('weekBank', {});
+      assert.equal(sendOf(wb.board[1]).length, 0, 'no sending day left that week');
+      assert.ok(wb.board[1].off, 'the week says it is off');
+      const pinnedOn = (id) => (wb.days.find(d => (d.pinned || []).some(p => p.id === id)) || {}).date;
+      assert.equal(pinnedOn('wk1'), after[0], 'its brands moved on');
+      assert.equal(pinnedOn('wk2'), after[1]);
+      // And back.
+      const upv = await data('undoSkipWeek', { week: wk.start });
+      assert.equal(upv.preview, true);
+      await data('undoSkipWeek', { week: wk.start, confirm: true });
+      wb = await data('weekBank', {});
+      assert.deepEqual(sendOf(wb.board[1]).slice(0, 2), [d1, d2], 'the week sends again');
+      assert.equal(wb.board[1].off, null);
+      assert.equal(pinnedOn('wk1'), d1, 'its brands are back on their days');
+      // Take one day out: its brands go to the next sending day.
+      const rpv = await data('removeDay', { date: d1, preview: true });
+      assert.equal(rpv.to, d2, 'the next sending day');
+      await data('removeDay', { date: d1, confirm: true, expect: rpv.expect });
+      wb = await data('weekBank', {});
+      assert.equal(wb.board[1].days.find(d => d.date === d1).kind, 'off', 'the day is off');
+      assert.equal(pinnedOn('wk1'), d2, 'its brand is on the next day');
+      await data('undoMoveDay', { date: d1 });
+      wb = await data('weekBank', {});
+      assert.equal(pinnedOn('wk1'), d1, 'the day back, its brand with it');
+      // Add a day: next week's Friday.
+      const fri = wb.board[1].days.find(d => new Date(d.date + 'T12:00:00Z').getUTCDay() === 5);
+      await data('setExtraSendingDay', { date: fri.date, on: true });
+      wb = await data('weekBank', {});
+      assert.equal(wb.board[1].days.find(d => d.date === fri.date).kind, 'send', 'an added day sends');
+      assert.ok(wb.days.some(d => d.date === fri.date), 'and takes brands');
+      await data('setExtraSendingDay', { date: fri.date, on: false });
+      // A day gone by this week: planned beside what went out.
+      const today = nyKey(new Date());
+      const pastDay = wb.board[0].days.map(d => d.date).filter(k => k < today && new Date(k + 'T12:00:00Z').getUTCDay() !== 0)[0];
+      if (pastDay) {
+        await prisma.setting.upsert({ where: { key: 'outreachPlanHistory' }, create: { key: 'outreachPlanHistory', value: JSON.stringify({ [pastDay]: { ids: ['wk3', 'b12'], at: new Date().toISOString() } }) }, update: { value: JSON.stringify({ [pastDay]: { ids: ['wk3', 'b12'], at: new Date().toISOString() } }) } });
+        const c = await prisma.contact.findFirst({ where: { brandId: 'wk3' } });
+        const c2 = await prisma.contact.findFirst({ where: { brandId: 'b11' } });
+        await prisma.target.create({ data: { brandId: 'wk3', contactId: c.id, status: 'sent', sentAt: new Date(pastDay + 'T17:00:00Z') } });
+        await prisma.target.create({ data: { brandId: 'b11', contactId: c2.id, status: 'sent', sentAt: new Date(pastDay + 'T17:00:00Z') } });
+        wb = await data('weekBank', {});
+        const pd = wb.board[0].days.find(d => d.date === pastDay).past;
+        assert.equal(pd.recorded, true);
+        assert.deepEqual(pd.went.map(w => [w.id, w.planned]).sort(), [['b11', false], ['wk3', true]], 'went out: planned or added');
+        assert.deepEqual(pd.missed.map(m => m.id), ['b12'], 'planned, didn’t go');
+        ok('the board: a day gone by shows what was planned beside what went out');
+      }
+      ok('the board: four weeks; a week off moves each day’s brands to the next week and comes back; a day out sends its brands to the next day and comes back; a day added sends');
+    }
+
     console.log('week plan e2e: all ' + n + ' passed');
   } catch (e) {
     console.error(e);

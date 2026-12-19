@@ -1039,7 +1039,61 @@
   #wp-fill{margin-left:auto;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
   .wp-spread{font-size:14px;padding:8px 14px}
   .wp-h-row{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center}
-  #wp-days{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin:18px 0 0}
+  #wp-days{margin:18px 0 0}
+  /* The week board (Dec 19 2026): a week's days side by side, drag between them */
+  .wpb{border:1px solid var(--border);border-radius:14px;background:var(--surface-1);padding:12px 14px 10px;display:flex;flex-direction:column;gap:12px}
+  .wpb-h{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
+  .wpb-tabs{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+  .wpb-tab{font:inherit;text-align:left;color:var(--ink-2);border:1px solid var(--border);border-radius:10px;background:transparent;padding:6px 11px;cursor:pointer;display:flex;flex-direction:column;gap:1px;line-height:1.25}
+  .wpb-tab b{font-family:var(--display);font-size:14.5px;font-weight:800;color:var(--ink-1)}
+  .wpb-tab span{font-size:12px;color:var(--ink-3);white-space:nowrap}
+  .wpb-tab:hover{border-color:rgba(79,131,247,.55)}
+  .wpb-tab.on{border-color:var(--accent-hi);background:rgba(79,131,247,.1);box-shadow:inset 0 -3px 0 var(--accent)}
+  .wpb-tab.off span{color:#f2c27a}
+  .wpb-skip{font-size:13.5px;padding:7px 12px}
+  .wpb-offnote{font-size:14px;font-weight:700;color:#f2c27a}
+  .wpb-grid{display:grid;gap:10px;overflow-x:auto;padding-bottom:2px}
+  .wpb-col{border:1px solid var(--border);border-radius:11px;background:var(--surface-0);display:flex;flex-direction:column;min-width:0;transition:border-color .12s,background .12s}
+  .wpb-col.on{border-color:var(--accent-hi);box-shadow:inset 0 3px 0 var(--accent)}
+  .wpb-col.dim{border-style:dashed;background:transparent}
+  .wpb-col.past{background:transparent;opacity:.92}
+  .wpb-col.over{border-color:#55d9a2;background:rgba(62,207,142,.08)}
+  .wp-dragging .wpb-col[data-wpdrop]:not(.over){border-style:dashed}
+  .wpb-ch{display:grid;grid-template-columns:1fr auto;gap:5px 6px;align-items:center;padding:9px 10px 8px;border-bottom:1px solid var(--border-soft)}
+  .wpb-ch[data-wppick]{cursor:pointer}
+  .wpb-ch[data-wppick]:hover .wpb-ct,.wpb-ch[data-wppick]:focus-visible .wpb-ct{color:var(--accent-hi)}
+  .wpb-ch:focus-visible{outline:2px solid var(--accent-hi);outline-offset:-2px;border-radius:10px}
+  .wpb-ct{font-family:var(--display);font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wpb-cnum{grid-column:1 / -1;font-size:12.5px;color:var(--ink-3);white-space:nowrap}
+  .wpb-col.past .wpb-cnum{grid-column:auto}
+  .wpb-cnum b{font-family:var(--display);font-size:15px;color:var(--ink-1)}
+  .wpb-cnum .sd-st{font-size:12.5px;color:var(--ink-2)}.wpb-cnum .sd-st.good{color:#55d9a2}.wpb-cnum .sd-st.bad{color:#f2918c}
+  .wpb-ch .sd-meter{grid-column:1 / -1;margin:0;background:var(--surface-2)}
+  .wpb-out{font:inherit;font-size:15px;font-weight:700;line-height:1;width:26px;height:26px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--ink-3);cursor:pointer}
+  .wpb-out:hover{color:#f2918c;border-color:#f2918c}
+  .wpb-cb{padding:8px;display:flex;flex-direction:column;gap:5px;max-height:330px;overflow-y:auto;min-height:64px}
+  .wpb-chip{display:flex;align-items:center;gap:6px;font-size:13.5px;padding:5px 6px 5px 9px;border-radius:8px;background:var(--surface-2);border:1px solid transparent;min-width:0}
+  .wpb-chip[draggable="true"]{cursor:grab}
+  .wpb-chip[draggable="true"]:hover{border-color:rgba(79,131,247,.5)}
+  .wpb-chip.busy{opacity:.55}
+  .wpb-chip.warn .wpb-cg{color:#f2c27a}.wpb-chip.bad .wpb-cg{color:#f2918c}
+  .wpb-chip.new{background:rgba(62,207,142,.1)}
+  .wpb-chip.done{background:rgba(62,207,142,.08)}
+  .wpb-chip.extra .wpb-cg{color:#8fb4ff}
+  .wpb-chip.missed{background:transparent;border:1px dashed var(--border)}
+  .wpb-chip.missed .wpb-cn{color:var(--ink-2)}
+  .wpb-cn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-1);text-decoration:none;font-weight:600}
+  a.wpb-cn:hover{color:var(--accent-hi)}
+  .wpb-cg{font-size:12px;color:var(--ink-3);white-space:nowrap}
+  .wpb-x{font:inherit;font-size:14px;line-height:1;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--ink-3);cursor:pointer;flex:none}
+  .wpb-x:hover{color:var(--ink-1);background:rgba(255,255,255,.06)}
+  .wpb-empty{font-size:13px;color:var(--ink-3);text-align:center;padding:14px 4px;border:1px dashed var(--border);border-radius:8px}
+  .wpb-state{font-size:13px;font-weight:700;color:var(--ink-2)}
+  .wpb-sub{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3);margin-top:6px}
+  .wpb-note,.wpb-auto{font-size:12px;line-height:1.4}
+  .wpb-link{font-size:13px;color:var(--accent-hi);text-decoration:none}
+  .wpb-hint{font-size:12.5px}
+  .wpb-col .wp-btn{align-self:flex-start}
   .wp-days-l,.wp-wk{align-self:center;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
   .wp-wk{padding-left:8px;border-left:1px solid var(--border)}
   .wp-day{font:inherit;text-align:left;color:var(--ink-1);flex:1 1 190px;max-width:290px;min-width:0;border:1px solid var(--border);border-radius:11px;background:var(--surface-1);
@@ -3245,7 +3299,7 @@
     <section class="view page wide" id="weekplan">
       <div class="eyebrow">Outreach</div>
       <div class="wp-top"><h1>Week plan</h1><div id="wp-fill"></div></div>
-      <div class="sub">Pick a day, then press <b>+</b> on a brand. <b>Pass</b> takes it off outreach for a month.</div>
+      <div class="sub">Plan four weeks ahead. Pick a day, then press <b>+</b> on a brand, or drag it onto a day. <b>Pass</b> takes it off outreach for a month.</div>
       <div id="wp-days"></div>
       <div id="wp-pv" hidden></div>
       <div class="wp-box"><div class="wp-cols">
@@ -20576,8 +20630,8 @@ function oqdRailHtml() {
     if ((t = e.target.closest('[data-oqdchange]'))) {
       var key = t.getAttribute('data-oqdchange');
       var d = oqdDay(key);
-      // Week plan lists this week's and next week's days; a later one is on the Schedule.
-      if (d && d.which !== 'later') { WP.day = key; gotoView('weekplan'); }
+      // Week plan plans four weeks (Dec 19 2026): the day picked, its week on the board.
+      if (d) { WP.day = key; WP.week = ''; gotoView('weekplan'); }
       else gotoView('schedule');
     }
   });
@@ -27493,8 +27547,8 @@ var WP = {
   // The row a click was on: held where it is on screen while the page
   // redraws ({ id, at }).
   anchor: null,
-  // The day + Add puts a brand on.
-  day: '',
+  // The day + Add puts a brand on, and the week the board shows.
+  day: '', week: '',
   // 'rank' = 1–N · 'cat' = by category · 'again' = reach out again.
   view: 'rank',
   // The row whose "Remove for good" question is open.
@@ -27672,6 +27726,8 @@ function wpPaint(id, html) {
   var top = el.scrollTop;
   el.innerHTML = html;
   el.scrollTop = top;
+  // A brand row in the table can be dragged onto a day on the board.
+  if (id === 'wp-list') el.querySelectorAll('.wp-row[data-wpid]:not(.ghost):not(.wp-head)').forEach(function (r) { r.draggable = true; });
 }
 
 function wpTime(iso) {
@@ -27683,7 +27739,12 @@ function wpPvDays() {
   if (WP.pv) WP.pv.days.forEach(function (d) { m[d.date] = d; });
   return m;
 }
-function wpWeekWord(which) { return which === 'this' ? 'this week' : 'next week'; }
+function wpWeekWord(which, start) {
+  if (which === 'this') return 'this week';
+  if (which === 'next') return 'next week';
+  var w = wpBoard().filter(function (x) { return x.start === start; })[0];
+  return w ? 'the week of ' + w.label.split(/[–-]/)[0].trim() : 'that week';
+}
 
 // Beside the title: Fill the week for me (the picked day's week), and the
 // last fill with its Undo.
@@ -27699,44 +27760,249 @@ function wpRenderTop() {
     var waiting = wpWaiting().some(function (r) { return r.going > 0; });
     if (room > 0 && waiting) {
       html += '<button class="btn-ghost wp-spread" data-wpspread="1"' + (WP.pvBusy ? ' disabled' : '') +
-        ' title="Deals the top of the list onto ' + esc(wpWeekWord(day.which)) + '’s days, whole brands, so every day gets a fair share of the best ones. You see it first.">' +
-        (WP.pvBusy ? 'Dealing…' : '✦ Fill ' + esc(wpWeekWord(day.which)) + ' for me') + '</button>';
+        ' title="Deals the top of the list onto ' + esc(wpWeekWord(day.which, day.week)) + '’s days, whole brands, so every day gets a fair share of the best ones. You see it first.">' +
+        (WP.pvBusy ? 'Dealing…' : '✦ Fill ' + esc(wpWeekWord(day.which, day.week)) + ' for me') + '</button>';
     }
   }
   document.getElementById('wp-fill').innerHTML = html;
 }
 
-// The row of days: the one + Add goes to is lit. Each says how full it is.
-function wpRenderDays() {
-  var days = wpDays();
-  var el = document.getElementById('wp-days');
-  if (!days.length) {
-    el.innerHTML = '<div class="sd-empty">No sending days coming up. Add one on the Schedule (More ▾ → + Add a sending day).</div>';
-    return;
+// ── The week board (Leo, Dec 19 2026: "skip weeks and move brands around
+// easier, add days and subtract days from a week, and plan future weeks";
+// his picks: the week's days side by side with drag, four weeks, a day taken
+// out sends its brands to the next sending day, and "see what was supposed
+// to go out earlier in a week and what actually went out"). Data =
+// weekBank.board (each week's days) + weekBank.days (a coming sending day's
+// brands). A click on a day's head picks it for + Add; a brand is dragged
+// to another day, or a list row onto a day.
+function wpBoard() {
+  if (!WP.data) return [];
+  if (WP.data.board) return WP.data.board;
+  // An older server (or a test's fake) without the board: one built from the
+  // coming days, a week per Monday — sending days only.
+  var by = {}, order = [];
+  wpDays().forEach(function (d) {
+    var k = d.week || '';
+    if (!by[k]) { by[k] = { start: k, label: '', which: d.which || 'later', days: [], off: null, canSkip: false }; order.push(k); }
+    by[k].days.push({ date: d.date, kind: 'send', sending: true });
+  });
+  return order.map(function (k) { return by[k]; });
+}
+function wpBoardWeek() {
+  var weeks = wpBoard();
+  var w = weeks.filter(function (x) { return x.start === WP.week; })[0];
+  if (w) return w;
+  // The week of the picked day, else the first with a day still to send.
+  var d = wpDay(WP.day);
+  w = d ? weeks.filter(function (x) { return x.start === d.week; })[0] : null;
+  w = w || weeks.filter(function (x) { return x.days.some(function (y) { return y.kind === 'send'; }); })[0] || weeks[0] || null;
+  if (w) WP.week = w.start;
+  return w;
+}
+function wpWeekName(w) {
+  return w.which === 'this' ? 'This week' : w.which === 'next' ? 'Next week' : 'Week of ' + (w.label ? w.label.split(/[–-]/)[0].trim() : wpShort(w.start));
+}
+// Another week on the board: + Add follows it to its first day with room.
+function wpSetWeek(start) {
+  if (!start || start === WP.week) return;
+  WP.week = start;
+  var days = wpDays().filter(function (d) { return d.week === start; });
+  if (days.length && !days.some(function (d) { return d.date === WP.day; })) {
+    var open = days.filter(function (d) { return wpOpenSpots(d) > 0; })[0] || days[0];
+    WP.day = open.date;
+    if (WP.q.trim().length >= 2) wpSearch(WP.q);
   }
+  wpRenderAll();
+}
+function wpBrandWord(n) { return sdPlural(n, 'brand', 'brands'); }
+
+function wpRenderDays() {
+  var el = document.getElementById('wp-days');
+  var w = wpBoardWeek();
+  if (!w) { el.innerHTML = ''; return; }
+  var weeks = wpBoard();
+  var at = weeks.indexOf(w);
   var pvDays = wpPvDays();
-  var twoWeeks = days.some(function (d) { return d.which !== days[0].which; });
-  var last = '';
-  el.innerHTML = '<span class="wp-days-l">Adding to</span>' + days.map(function (d) {
-    var adds = pvDays[d.date] ? pvDays[d.date].add : [];
-    var people = wpPeople(d) + adds.reduce(function (n, a) { return n + a.going; }, 0);
-    var cap = wpCap(d);
-    var open = Math.max(0, cap - people);
-    var on = WP.day === d.date;
-    var brands = (d.pinned || []).length + adds.length;
-    var status = people > cap ? '<span class="sd-st bad">Over by ' + (people - cap) + '</span>'
-      : open === 0 ? '<span class="sd-st good">Full ✓</span>'
-      : '<span class="sd-st">' + open + ' open</span>';
-    var limit = cap < (WP.data.cap || 35) ? 'LinkedIn allows about 100 invites in any 7 days; the days before this one leave it ' + cap : 'Up to ' + cap + ' people a day';
-    var wk = twoWeeks && d.which !== last ? '<span class="wp-wk">' + (d.which === 'this' ? 'This week' : 'Next week') + '</span>' : '';
-    last = d.which;
-    return wk + '<button class="wp-day' + (on ? ' on' : '') + '" data-wppick="' + esc(d.date) + '" aria-pressed="' + on + '" title="' + esc((on ? 'Brands you add go on ' : 'Add brands to ') + sdDayName(d.date) + ' · ' + limit) + '">' +
-      '<span class="wp-day-h"><span class="wp-day-t">' + esc(sdDayName(d.date)) + '</span><span class="wp-day-n"><b>' + people + '</b> / ' + cap + '</span></span>' +
-      '<span class="sd-meter' + (people > cap ? ' bad' : open === 0 ? ' good' : '') + '"><i style="width:' + (cap ? Math.min(100, people / cap * 100) : 100) + '%"></i></span>' +
-      '<span class="wp-day-f">' + status + '<span>· ' + sdPlural(brands, 'brand', 'brands') + '</span>' +
-        (adds.length ? '<span class="wp-new">+' + adds.length + ' new</span>' : '') + '</span>' +
-    '</button>';
+  var tabs = weeks.map(function (x) {
+    var send = x.days.filter(function (d) { return d.kind === 'send'; });
+    var brands = 0;
+    send.forEach(function (d) { var c = wpDay(d.date); brands += c ? (c.pinned || []).length : 0; });
+    var sub = x.off ? 'Week off' : send.length ? sdPlural(send.length, 'day', 'days') + (brands ? ' · ' + wpBrandWord(brands) : '') : x.which === 'this' ? 'Gone by' : 'No sending days';
+    return '<button class="wpb-tab' + (x.start === w.start ? ' on' : '') + (x.off ? ' off' : '') + '" data-wpweek="' + esc(x.start) + '" aria-pressed="' + (x.start === w.start) + '">' +
+      '<b>' + esc(wpWeekName(x)) + '</b><span>' + esc((x.label ? x.label + ' · ' : '') + sub) + '</span></button>';
   }).join('');
+  var act = w.off
+    ? '<span class="wpb-offnote">This week is off · <a href="#" data-wpweekback="' + esc(w.start) + '">Put it back</a></span>'
+    : w.canSkip ? '<button class="btn-ghost wpb-skip" data-wpskip="' + esc(w.start) + '" title="Every sending day left this week goes off; its brands move to the same days of the next week that sends. You see it first.">Take this week off</button>' : '';
+  var cols = w.days.map(function (d) { return wpBoardCol(d, pvDays); }).join('');
+  el.innerHTML = '<div class="wpb">' +
+    '<div class="wpb-h"><button class="wp-x" data-wpwk="-1"' + (at <= 0 ? ' disabled' : '') + ' aria-label="The week before" title="The week before">‹</button>' +
+      '<div class="wpb-tabs" role="group" aria-label="Weeks">' + tabs + '</div>' +
+      '<button class="wp-x" data-wpwk="1"' + (at >= weeks.length - 1 ? ' disabled' : '') + ' aria-label="The week after" title="The week after">›</button>' +
+      '<span class="sd-sp"></span>' + act + '</div>' +
+    '<div class="wpb-grid" style="grid-template-columns:repeat(' + w.days.length + ',minmax(172px,1fr))">' + cols + '</div>' +
+    '<div class="wpb-hint sd-dim">Drag a brand to another day, or a brand from the list onto a day. Click a day to add brands to it with <b>+</b>.</div>' +
+  '</div>';
+}
+
+function wpBoardCol(b, pvDays) {
+  var name = sdDayName(b.date);
+  if (b.kind === 'past' || b.kind === 'today') return wpPastCol(b, name);
+  if (b.kind === 'off') {
+    return '<div class="wpb-col dim"><div class="wpb-ch"><span class="wpb-ct">' + esc(name) + '</span></div>' +
+      '<div class="wpb-cb"><div class="wpb-state">Day off</div>' +
+      (b.skip && b.skip.toLabel ? '<div class="sd-dim">Its ' + wpBrandWord(b.skip.brands) + ' went to ' + esc(b.skip.toLabel) + '.</div>' : '') +
+      '<button class="wp-btn" data-wpdayback="' + esc(b.date) + '" title="Make it a sending day again' + (b.skip && b.skip.brands ? ', with its brands back' : '') + '">' + (b.skip ? 'Put it back' : '+ Send on it') + '</button></div></div>';
+  }
+  if (b.kind === 'none') {
+    return '<div class="wpb-col dim"><div class="wpb-ch"><span class="wpb-ct">' + esc(name) + '</span></div>' +
+      '<div class="wpb-cb"><div class="wpb-state">No outreach</div>' +
+      '<button class="wp-btn" data-wpdayin="' + esc(b.date) + '" title="Open ' + esc(name) + ' as an extra sending day">+ Add this day</button></div></div>';
+  }
+  var d = wpDay(b.date) || { date: b.date, pinned: [], cap: 0 };
+  var adds = pvDays[b.date] ? pvDays[b.date].add : [];
+  var people = wpPeople(d) + adds.reduce(function (n, a) { return n + a.going; }, 0);
+  var cap = wpCap(d);
+  var open = Math.max(0, cap - people);
+  var on = WP.day === b.date;
+  var status = people > cap ? '<span class="sd-st bad">Over by ' + (people - cap) + '</span>'
+    : open === 0 ? '<span class="sd-st good">Full ✓</span>' : '<span class="sd-st">' + open + ' open</span>';
+  var chips = (d.pinned || []).map(function (p) {
+    var busy = !!WP.pending[p.id];
+    var note = p.state === 'sent' ? 'invited' : p.state !== 'going' ? 'won’t go' : p.waits ? 'waits' : (p.going || 0) + '';
+    var cls = p.state !== 'going' && p.state !== 'sent' ? ' bad' : p.waits ? ' warn' : '';
+    var drag = p.state !== 'sent' && !busy;
+    return '<div class="wpb-chip' + cls + (busy ? ' busy' : '') + '"' + (drag ? ' draggable="true" data-wpdrag="' + esc(p.id) + '" data-wpfrom="' + esc(b.date) + '"' : '') + ' data-wpn="' + esc(p.name) + '"' +
+      ' title="' + esc(p.name + (p.state === 'going' && !p.waits ? ' · ' + sdPlural(p.going || 0, 'person', 'people') : p.reasonText ? ' · ' + p.reasonText : p.waits ? ' · past the day’s ' + cap : '')) + (drag ? ' — drag to another day' : '') + '">' +
+      '<a href="#" class="wpb-cn" data-wpopen="' + esc(p.id) + '">' + esc(p.name) + '</a><span class="wpb-cg">' + esc(note) + '</span>' +
+      (p.state === 'sent' ? '' : '<button class="wpb-x" data-wpoff="' + esc(p.id) + '" data-wpday="' + esc(b.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') + ' aria-label="Take ' + esc(p.name) + ' off ' + esc(name) + '" title="Take it off ' + esc(name) + ' — back on the list">×</button>') +
+    '</div>';
+  }).join('') + adds.map(function (a) {
+    return '<div class="wpb-chip new"><span class="wpb-cn">' + esc(a.name) + '</span><span class="wpb-cg">+' + a.going + '</span></div>';
+  }).join('');
+  var auto = !d.list && d.auto ? '<div class="wpb-auto sd-dim">+ ' + wpBrandWord(d.auto) + ' Best fit adds by itself</div>' : '';
+  return '<div class="wpb-col' + (on ? ' on' : '') + '" data-wpdrop="' + esc(b.date) + '">' +
+    '<div class="wpb-ch" data-wppick="' + esc(b.date) + '" role="button" tabindex="0" aria-pressed="' + on + '" title="' + esc((on ? 'Brands you add go on ' : 'Add brands to ') + name) + '">' +
+      '<span class="wpb-ct">' + esc(name) + (b.extra ? ' <span class="sd-tag day" title="A day you opened">extra</span>' : '') + '</span>' +
+      '<button class="wpb-out" data-wpdayout="' + esc(b.date) + '" title="Take this day out — its brands go to the next sending day" aria-label="Take ' + esc(name) + ' out of the week">−</button>' +
+      '<span class="wpb-cnum"><b>' + people + '</b> / ' + cap + ' · ' + status + '</span>' +
+      '<span class="wpb-cnum">' + wpBrandWord((d.pinned || []).length + adds.length) + (adds.length ? ' <span class="wp-new">+' + adds.length + ' new</span>' : '') + '</span>' +
+      '<span class="sd-meter' + (people > cap ? ' bad' : open === 0 ? ' good' : '') + '"><i style="width:' + (cap ? Math.min(100, people / cap * 100) : 100) + '%"></i></span>' +
+    '</div>' +
+    '<div class="wpb-cb">' + (chips || '<div class="wpb-empty">Drop brands here</div>') + auto + '</div>' +
+  '</div>';
+}
+
+// A day gone by (or today so far): what went out, and what was planned and
+// didn't go (where it is now).
+function wpPastCol(b, name) {
+  var p = b.past || { recorded: false, went: [], missed: [], people: 0 };
+  var today = b.kind === 'today';
+  var went = today ? (b.past ? b.past.went : []) : p.went;
+  var body = '';
+  if (today) {
+    body += '<div class="wpb-state">Today · ' + sdPlural(b.sentSoFar || 0, 'person', 'people') + ' sent so far</div>' +
+      '<a href="#" class="wpb-link" data-wptoday="1">Today’s list is on the LinkedIn tab →</a>';
+  } else {
+    body += '<div class="wpb-state">' + (b.wasOff ? 'Day off' : p.people ? 'Went out · ' + sdPlural(p.people, 'person', 'people') + ' · ' + wpBrandWord(p.went.length) : 'Nothing went out') + '</div>';
+    body += (p.went || []).map(function (x) {
+      return '<div class="wpb-chip done' + (p.recorded && !x.planned ? ' extra' : '') + '"><a href="#" class="wpb-cn" data-wpopen="' + esc(x.id) + '">' + esc(x.name) + '</a>' +
+        '<span class="wpb-cg">' + x.people + (p.recorded && !x.planned ? ' · added' : '') + '</span></div>';
+    }).join('');
+    if (p.recorded && p.missed.length) {
+      body += '<div class="wpb-sub">Planned, didn’t go (' + p.missed.length + ')</div>' + p.missed.map(function (x) {
+        return '<div class="wpb-chip missed"><a href="#" class="wpb-cn" data-wpopen="' + esc(x.id) + '">' + esc(x.name) + '</a>' +
+          '<span class="wpb-cg">' + (x.nowOn ? '→ ' + esc(wpShort(x.nowOn)) : 'not on a day') + '</span></div>';
+      }).join('');
+    }
+    if (!p.recorded && !b.wasOff) body += '<div class="wpb-note sd-dim">What was planned is kept from Dec 20 on.</div>';
+  }
+  return '<div class="wpb-col past"><div class="wpb-ch"><span class="wpb-ct">' + esc(name) + '</span><span class="wpb-cnum">' + (today ? 'today' : 'gone by') + '</span></div>' +
+    '<div class="wpb-cb">' + body + '</div></div>';
+}
+
+// ── the board's day and week changes ─────────────────────────────────
+function wpNames(list, n) {
+  n = n || 6;
+  return list.slice(0, n).join(', ') + (list.length > n ? ' +' + (list.length - n) + ' more' : '');
+}
+// The board's −: the day goes off and its brands go to the next sending day.
+function wpDayOut(date) {
+  var name = sdDayName(date);
+  api('removeDay', { date: date, preview: true }).then(function (pv) {
+    var res = pv.results || [];
+    var go = res.filter(function (r) { return r.added; }).map(function (r) { return r.brandName + (r.waits ? ' (waits)' : ''); });
+    var no = res.filter(function (r) { return !r.added; }).map(function (r) { return r.brandName + (r.reasonText ? ' — ' + r.reasonText : ''); });
+    var msg = 'Take ' + name + ' out of the week?\n\n' + (!res.length ? 'Nothing is planned on it.'
+      : (go.length ? go.length + ' go to ' + pv.toLabel + ': ' + wpNames(go) + '\n' : '') + (no.length ? no.length + ' go back to waiting: ' + wpNames(no, 4) : ''));
+    if (!confirm(msg)) return;
+    var run = function (exp, again) {
+      return api('removeDay', { date: date, confirm: true, expect: exp }).then(function (r) {
+        if (r && r.stale && !again) return run(r.expect, true);
+        if (r && r.stale) throw new Error('Something changed — try again');
+        return r;
+      });
+    };
+    wpDo({ run: function () { return run(pv.expect); }, done: function (r) { return (r && r.message) || name + ' is off'; } });
+  }).catch(function (e) { toast(e.message); });
+}
+// An off day back (its Undo) — or a weekday opened as an extra sending day.
+function wpDayBack(date) {
+  var name = sdDayName(date);
+  api('undoMoveDay', { date: date, preview: true }).then(function (pv) {
+    if (!pv || pv.ok === false) {
+      return wpDo({ fn: 'setExtraSendingDay', args: { date: date, on: true }, done: function (r) { return (r && r.message) || name + ' is a sending day'; } });
+    }
+    var msg = name + ' sends again.' + ((pv.back || []).length ? '\n\nBack on it: ' + wpNames(pv.back) : '') +
+      ((pv.stay || []).length ? '\nStaying where you put them: ' + wpNames(pv.stay.map(function (x) { return x.name; })) : '');
+    if (!confirm(msg)) return;
+    wpDo({ fn: 'undoMoveDay', args: { date: date }, done: function () { return name + ' is a sending day again'; } });
+  }).catch(function (e) { toast(e.message); });
+}
+function wpDayIn(date) {
+  wpDo({ fn: 'setExtraSendingDay', args: { date: date, on: true }, done: function (r) { return (r && r.message) || sdDayName(date) + ' added'; } });
+}
+// Take the whole week off (its sending days still to come).
+function wpSkipWeek(start) {
+  api('skipWeek', { week: start, preview: true }).then(function (pv) {
+    if (!pv || pv.ok === false) { toast((pv && pv.message) || 'Nothing to take off'); return; }
+    var lines = pv.days.map(function (d) {
+      return '• ' + d.label + ': ' + (d.brands.length ? wpBrandWord(d.brands.length) + ' → ' + (d.toLabel || 'back to waiting') + ' (' + wpNames(d.brands.map(function (x) { return x.name; }), 4) + ')' : 'nothing planned');
+    });
+    if (!confirm('Take the week of ' + pv.label + ' off? No outreach goes out on:\n\n' + lines.join('\n') + '\n\nYou can put it back.')) return;
+    var run = function (exp, again) {
+      return api('skipWeek', { week: start, confirm: true, expect: exp }).then(function (r) {
+        if (r && r.stale && !again) return run(r.expect, true);
+        if (r && r.stale) throw new Error('Something changed — try again');
+        return r;
+      });
+    };
+    wpDo({ run: function () { return run(pv.expect); }, done: function (r) { return (r && r.message) || 'The week is off'; } });
+  }).catch(function (e) { toast(e.message); });
+}
+function wpWeekBack(start) {
+  api('undoSkipWeek', { week: start, preview: true }).then(function (pv) {
+    if (!pv || pv.ok === false) { toast((pv && pv.message) || 'Nothing to undo'); return; }
+    var back = [];
+    (pv.days || []).forEach(function (d) { back = back.concat(d.back || []); });
+    if (!confirm('Put the week of ' + pv.label + ' back on?' + (back.length ? '\n\nBack on their days: ' + wpNames(back) : ''))) return;
+    wpDo({ fn: 'undoSkipWeek', args: { week: start, confirm: true }, done: function (r) { return (r && r.message) || 'The week is back on'; } });
+  }).catch(function (e) { toast(e.message); });
+}
+
+// Drag and drop: a brand on a day to another day, or a list / search row
+// onto a day (the same calls + Add and Move… make).
+var WP_DRAG = null;
+function wpDrop(to) {
+  var g = WP_DRAG;
+  WP_DRAG = null;
+  if (!g || !to || g.from === to || !wpDay(to)) return;
+  if (g.from) return wpMove(g.id, g.name, g.from, to);
+  var on = wpById()[g.id];
+  if (on && on.where === 'waiting') return wpPlace(g.id, g.name, to);
+  if (wpAgainById()[g.id]) return wpAgainPlace(g.id, g.name, to);
+  if (wpPinnedOn(g.id)) return wpMove(g.id, g.name, wpPinnedOn(g.id), to);
+  return wpAddDay(g.id, g.name, to, false);
 }
 
 // The fill's preview, in the page (nothing over the list) until Leo says
@@ -28603,6 +28869,7 @@ function wpUndo() {
 function wpSetDay(date) {
   if (!date || date === WP.day || !wpDay(date)) return;
   WP.day = date;
+  WP.week = wpDay(date).week || WP.week;
   wpRenderAll();
   if (WP.q.trim().length >= 2) wpSearch(WP.q);
   else if (WP.view === 'cat' && WP.cat) {
@@ -28673,6 +28940,18 @@ function wpSetView(v) {
     var rowEl = e.target.closest('#wp-list [data-wpid]');
     if (rowEl && e.target.closest('button')) WP.anchor = { id: rowEl.getAttribute('data-wpid'), at: Date.now() };
     if ((t = e.target.closest('[data-wpopen]'))) { e.preventDefault(); loadBrand(t.getAttribute('data-wpopen')); return; }
+    if ((t = e.target.closest('[data-wpdayout]'))) { wpDayOut(t.getAttribute('data-wpdayout')); return; }
+    if ((t = e.target.closest('[data-wpdayback]'))) { wpDayBack(t.getAttribute('data-wpdayback')); return; }
+    if ((t = e.target.closest('[data-wpdayin]'))) { wpDayIn(t.getAttribute('data-wpdayin')); return; }
+    if ((t = e.target.closest('[data-wpskip]'))) { wpSkipWeek(t.getAttribute('data-wpskip')); return; }
+    if ((t = e.target.closest('[data-wpweekback]'))) { e.preventDefault(); wpWeekBack(t.getAttribute('data-wpweekback')); return; }
+    if ((t = e.target.closest('[data-wpweek]'))) { wpSetWeek(t.getAttribute('data-wpweek')); return; }
+    if ((t = e.target.closest('[data-wpwk]'))) {
+      var wks = wpBoard(), wi = wks.indexOf(wpBoardWeek()) + Number(t.getAttribute('data-wpwk'));
+      if (wks[wi]) wpSetWeek(wks[wi].start);
+      return;
+    }
+    if ((t = e.target.closest('[data-wptoday]'))) { e.preventDefault(); gotoView('outreach'); return; }
     if ((t = e.target.closest('[data-wppick]'))) { wpSetDay(t.getAttribute('data-wppick')); return; }
     if ((t = e.target.closest('[data-wpstep]'))) {
       var days = wpDays(), at = days.indexOf(wpDay(WP.day)) + Number(t.getAttribute('data-wpstep'));
@@ -28718,6 +28997,50 @@ function wpSetView(v) {
     if ((t = e.target.closest('[data-wpcatgo]'))) { e.preventDefault(); wpBrowse(t.getAttribute('data-wpcatgo')); window.scrollTo(0, Math.max(0, window.scrollY + document.getElementById('wp-listpane').getBoundingClientRect().top - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--head-h')) || 0) - 12)); return; }
     if ((t = e.target.closest('[data-wpcatx]'))) { e.preventDefault(); wpBrowse(''); rbPaint(sec); return; }
     if ((t = e.target.closest('[data-wpcatall]'))) { WP.catAll = true; wpRenderList(); rbPaint(sec); return; }
+  });
+  // The board: Enter / Space on a day's head picks it.
+  sec.addEventListener('keydown', function (e) {
+    var t = e.target.closest && e.target.closest('.wpb-ch[data-wppick]');
+    if (t && (e.key === 'Enter' || e.key === ' ') && e.target === t) { e.preventDefault(); wpSetDay(t.getAttribute('data-wppick')); }
+  });
+  // Drag: a brand on a day, or a row of the table, onto a day.
+  sec.addEventListener('dragstart', function (e) {
+    var chip = e.target.closest && e.target.closest('[data-wpdrag]');
+    var row = !chip && e.target.closest && e.target.closest('#wp-list .wp-row[data-wpid]');
+    if (!chip && !row) return;
+    var id = chip ? chip.getAttribute('data-wpdrag') : row.getAttribute('data-wpid');
+    var nm = chip ? chip.getAttribute('data-wpn') : ((row.querySelector('.wp-name') || {}).textContent || 'This brand');
+    if (WP.pending[id]) { e.preventDefault(); return; }
+    WP_DRAG = { id: id, name: nm, from: chip ? chip.getAttribute('data-wpfrom') : '' };
+    sec.classList.add('wp-dragging');
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', nm); } catch (err) {}
+  });
+  sec.addEventListener('dragend', function () {
+    WP_DRAG = null;
+    sec.classList.remove('wp-dragging');
+    sec.querySelectorAll('.wpb-col.over').forEach(function (c) { c.classList.remove('over'); });
+  });
+  sec.addEventListener('dragover', function (e) {
+    var col = WP_DRAG && e.target.closest && e.target.closest('[data-wpdrop]');
+    if (!col || col.getAttribute('data-wpdrop') === WP_DRAG.from) return;
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = 'move'; } catch (err) {}
+    if (!col.classList.contains('over')) {
+      sec.querySelectorAll('.wpb-col.over').forEach(function (c) { c.classList.remove('over'); });
+      col.classList.add('over');
+    }
+  });
+  sec.addEventListener('dragleave', function (e) {
+    var col = e.target.closest && e.target.closest('[data-wpdrop]');
+    if (col && !col.contains(e.relatedTarget)) col.classList.remove('over');
+  });
+  sec.addEventListener('drop', function (e) {
+    var col = e.target.closest && e.target.closest('[data-wpdrop]');
+    if (!col || !WP_DRAG) return;
+    e.preventDefault();
+    col.classList.remove('over');
+    sec.classList.remove('wp-dragging');
+    wpDrop(col.getAttribute('data-wpdrop'));
   });
   sec.addEventListener('change', function (e) {
     var t = e.target;

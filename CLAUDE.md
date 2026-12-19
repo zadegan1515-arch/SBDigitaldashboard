@@ -606,6 +606,34 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   Schedule's handlers (`planAddBrands`, `planMoveBrand`, `planRemoveBrand`). The Schedule shows a list day with a **Week list** tag and no category menu; the
   LinkedIn tab says "Today takes only your week list". Tests: `node scripts/test-week-bank.mjs`, `NODE_PATH=$(npm root -g)
   node scripts/test-week-plan.js` (page), `E2E_DATABASE_URL=$(bash scripts/e2e-postgres.sh) node scripts/test-week-plan-e2e.js`.
+- **Week plan → the week board** (Leo, Dec 19 2026: "build out the week plan tab … skip weeks and move brands around easier,
+  add days and subtract days from a week, and plan future weeks"; his picks: **take a week off** — and take the next two
+  weeks (Christmas, New Year's) off — a **board of the week's days with drag**, **four weeks**, a day taken out sends its
+  brands to **the next sending day**, and "see what was supposed to go out earlier in a week and what actually went
+  out"). It replaced the row of day buttons (`#wp-days`, `wpRenderDays` → `wpBoardCol` / `wpPastCol`, `.wpb-` CSS). Data =
+  `weekBank.board` (`weekBoard` in route.ts; rules pure in week-bank.ts: `boardDays`, `weekOffTargets`, `nextSendingAfter`,
+  `pastDayCompare`, `addHistory`): this week and the three after (`BOARD_WEEKS` 4 — `planWeeks(…, ahead)` now goes 3 weeks
+  past this one for `weekBank` / `weekSpread`, so `days[]`, + Add, Move… and the fill reach every week; `which` can be
+  `later`; the LinkedIn tab's row keeps two weeks). A tab per week (‹ ›, `WP.week`; picking a day — or the LinkedIn tab's
+  Move brands on Week plan →, now any coming day — shows its week), a column per Mon–Fri (the weekend only when it sends or
+  sent): **a coming sending day** (head click = the day + Add uses; n / cap, a chip per brand, **drag a chip to another day**
+  = planMoveBrand, × = planRemoveBrand, **drag a list row onto a day** = wpPlace / wpAgainPlace / wpAddDay — `WP_DRAG`,
+  `wpDrop`; **−** = `removeDay`), **a day off** (Put it back = undoMoveDay, preview first; with no record, + Send on it =
+  setExtraSendingDay), **no outreach** (+ Add this day = setExtraSendingDay), **a day gone by** (Went out · people · brands,
+  each brand — "added" when it wasn't planned — then Planned, didn't go → where it sits now), **today** (sent so far, a link
+  to the LinkedIn tab). **Take this week off** = `skipWeek({ week })`: preview names each sending day left, its brands and
+  where they go — the same place in the first later week that still sends (Tue → its first day…, `weekOffTargets`) — then
+  `confirm` + `expect` runs moveDay day by day (each day goes off, Setting `outreachSkipDays` as ever) and logs Setting
+  `outreachWeeksOff` = { weekStart: { at, by, days: [{ date, to }] } }; the tab says "Week off", **Put it back** =
+  `undoSkipWeek({ week })` (preview, then `confirm`: undoMoveDay on each of its days, last first). **−** = `removeDay({ date })`:
+  moveDay to the next sending day (preview → `confirm` + `expect`; the page's confirm names who goes there and who goes
+  back to waiting); its Undo is the off day's Put it back. **Planned vs went out**: the morning roll records each day gone
+  by before it carries anything (`recordPlanHistory` in rollOverUnsent: the day's pins + what it showed by itself
+  `outreachDayRows` + what the fill queued `outreachAutoQueued`) in Setting `outreachPlanHistory` (45 days, the first record
+  of a day stands); went out = invites dated that New York day. Days before Dec 20 2026 weren't recorded and say so.
+  skipWeek / undoSkipWeek / removeDay are ClaudeActions only with `confirm` (claude-day.ts NEEDS_YES). **Not built** (ask Leo
+  first): copying a whole week to another, a week's own category, dragging onto a day off to reopen it. Tests: the board's
+  rules in `test-week-bank.mjs`, the page in `test-week-plan.js` (14), real handlers in `test-week-plan-e2e.js` (the last two).
 - **The Reached tag** (Leo, Oct 18 2026: "all over the site for any brand that has been reached out to i want a tag that
   shows that"): `reachedBrands` = every brand reached out to by `isReached`'s rule (an invite ever — logged outside the
   queue or withdrawn since, an accept / reply, a hand or machine email) → { id: [first day, last day, stage r/a/i/e/w,
@@ -1105,7 +1133,7 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   day's own pick has **Keep** (pins it) and **Pass** (a month, passBrandToday — undone on the brand page). Each write reads
   the days again (`oqdReload`, stamp cleared). A day gone by has no add box and no buttons (`#outreach.oq-daypast`).
   Nothing is sent from a day view; **Move brands on Week plan →** (was Change this day) opens Week plan with that day
-  picked (`WP.day`; a Later day → the Schedule). The picked day survives a refresh and Back from a brand page; one that has gone (a new week) or become today
+  picked (`WP.day`, its week on the board — any coming day since Dec 19 2026). The picked day survives a refresh and Back from a brand page; one that has gone (a new week) or become today
   falls back to the live list. Data = **`getOutreachDays({ since })`** (read-only — a `get…` read, never a ClaudeAction;
   rules pure in `src/lib/outreach-days.ts`: `rowDays`, `comingDay`, `pastDay`, `findContact`): a coming day **is the
   Schedule's own answer** — it calls `getOutreachPlan` with two server-only options (`__` arguments never come from the

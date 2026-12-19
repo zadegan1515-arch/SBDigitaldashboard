@@ -160,14 +160,105 @@ export function weekDayKeys(start: string): string[] {
 // The weeks the page offers: this week while it has a sending day after
 // today, and the week after. isSending = the Schedule's own rule (Tue–Thu,
 // days opened, minus days taken off).
-export function planWeeks(today: string, isSending: (key: string) => boolean): Array<{ start: string; which: 'this' | 'next'; days: string[] }> {
+// ahead = how many weeks after this one (Leo, Dec 19 2026: "plan future
+// weeks" — his pick: four weeks in all, so Week plan asks for 3; the
+// LinkedIn tab's row of days keeps this week and next).
+export type WeekWhich = 'this' | 'next' | 'later'
+export function planWeeks(today: string, isSending: (key: string) => boolean, ahead = 1): Array<{ start: string; which: WeekWhich; days: string[] }> {
   const thisStart = weekStart(today)
-  const nextStart = shiftKey(thisStart, 7)
   const daysOf = (start: string) => weekDayKeys(start).filter(k => k > today && isSending(k))
-  const out: Array<{ start: string; which: 'this' | 'next'; days: string[] }> = []
+  const out: Array<{ start: string; which: WeekWhich; days: string[] }> = []
   const mine = daysOf(thisStart)
   if (mine.length) out.push({ start: thisStart, which: 'this', days: mine })
-  out.push({ start: nextStart, which: 'next', days: daysOf(nextStart) })
+  for (let i = 1; i <= Math.max(1, ahead); i++) {
+    const start = shiftKey(thisStart, 7 * i)
+    out.push({ start, which: i === 1 ? 'next' : 'later', days: daysOf(start) })
+  }
+  return out
+}
+
+// ── The week board (Leo, Dec 19 2026: "skip weeks and move brands around
+// easier, add days and subtract days from a week, and plan future weeks";
+// his picks: a board of the week's days with drag, four weeks, a day taken
+// out sends its brands to the next sending day, and "see what was supposed
+// to go out earlier in a week and what actually went out") ──────────────
+
+// What each day of a week is on the board: gone by, today, a sending day to
+// come, a sending day taken off, or a day nothing goes out on. Saturday and
+// Sunday show only when something is (or was) on them.
+export type BoardDayKind = 'past' | 'today' | 'send' | 'off' | 'none'
+export function boardDays(start: string, today: string, opts: {
+  isSending: (key: string) => boolean
+  isOff: (key: string) => boolean
+  hadSends?: (key: string) => boolean
+}): Array<{ date: string; kind: BoardDayKind; sending: boolean }> {
+  return weekDayKeys(start).map(date => {
+    const sending = opts.isSending(date)
+    const kind: BoardDayKind = date < today ? 'past'
+      : date === today ? 'today'
+      : sending ? 'send'
+      : opts.isOff(date) ? 'off'
+      : 'none'
+    return { date, kind, sending }
+  }).filter(d => {
+    const dow = dowOf(d.date)
+    if (dow >= 1 && dow <= 5) return true
+    return d.sending || d.kind === 'off' || (d.kind === 'past' && !!opts.hadSends?.(d.date))
+  })
+}
+
+// A week taken off: where each of its sending days' brands go — the same
+// place in the first later week that still sends (Tue → that week's first
+// sending day, Wed → its second…; a week with fewer days puts the extra on
+// its last). `later` = the sending days of the weeks after it, in order.
+export function weekOffTargets(days: string[], later: string[]): Record<string, string | null> {
+  const out: Record<string, string | null> = {}
+  const firstWeek = later.length ? weekStart(later[0]) : null
+  const into = firstWeek ? later.filter(k => weekStart(k) === firstWeek) : []
+  days.forEach((d, i) => { out[d] = into.length ? into[Math.min(i, into.length - 1)] : null })
+  return out
+}
+
+// The next sending day after `date` (a day taken out of the week sends its
+// brands there). null = none in the days given.
+export function nextSendingAfter(date: string, sendingDays: string[]): string | null {
+  return [...sendingDays].sort().find(k => k > date) ?? null
+}
+
+// A day gone by: what was planned for it (stored by the morning roll,
+// Setting outreachPlanHistory) beside what went out (invites dated that New
+// York day). planned = null when the day was never recorded (before the
+// record began). nowOn = where a brand that didn't go sits now.
+export type PastPlanned = { id: string; name: string }
+export type PastWent = { id: string; name: string; people: number }
+export function pastDayCompare(planned: PastPlanned[] | null, went: PastWent[], nowOn: (id: string) => string | null): {
+  recorded: boolean
+  went: Array<PastWent & { planned: boolean }>
+  missed: Array<PastPlanned & { nowOn: string | null }>
+  people: number
+} {
+  const plannedIds = new Set((planned ?? []).map(p => p.id))
+  const wentIds = new Set(went.map(w => w.id))
+  return {
+    recorded: planned !== null,
+    went: went.map(w => ({ ...w, planned: planned === null ? true : plannedIds.has(w.id) })),
+    missed: (planned ?? []).filter(p => !wentIds.has(p.id)).map(p => ({ ...p, nowOn: nowOn(p.id) })),
+    people: went.reduce((n, w) => n + w.people, 0),
+  }
+}
+
+// The record kept: per day, the brands it was planned to send (pinned, and
+// what the day showed or queued by itself), for HISTORY_DAYS.
+export const PLAN_HISTORY_KEY = 'outreachPlanHistory'
+export const HISTORY_DAYS = 45
+export type PlanHistory = Record<string, { ids: string[]; at: string }>
+export function addHistory(hist: PlanHistory, day: string, ids: string[], at: string, today: string): PlanHistory {
+  const out: PlanHistory = {}
+  const oldest = shiftKey(today, -HISTORY_DAYS)
+  for (const [k, v] of Object.entries(hist ?? {})) if (k >= oldest && v && Array.isArray(v.ids)) out[k] = v
+  // The first record of a day stands: a second roll (a gap, Move what's
+  // left) never rewrites it with a plan the day already lost.
+  if (!out[day] && ids.length) out[day] = { ids: [...new Set(ids)], at }
   return out
 }
 

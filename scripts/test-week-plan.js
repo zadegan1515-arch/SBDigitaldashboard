@@ -158,7 +158,32 @@ function weekBank() {
     cap: 35, passDays: 30,
     linkedin: { limit: 100, sentLast7: 0 },
     priority: { energy: 'top', cpg: 'middle', apparel: 'low' },
+    ...(BOARD.on ? { board: boardOf() } : {}),
   };
+}
+// The week board (14): this week with a day gone by and today, next week with
+// a day taken off, and a week taken off whole.
+const BOARD = { on: false };
+const bd = (date, kind, over) => Object.assign({ date, kind, sending: kind === 'send', label: date, extra: false, wasOff: false, skip: null, past: null, sentSoFar: 0 }, over || {});
+function boardOf() {
+  return [
+    { start: '2026-10-12', label: 'Oct 12–18', which: 'this', off: null, canSkip: true, days: [
+      bd('2026-10-12', 'past', { past: { recorded: true, went: [], missed: [], people: 0 } }),
+      bd('2026-10-13', 'past', { past: { recorded: true, people: 5,
+        went: [{ id: 'w1', name: 'Went Co', people: 3, planned: true }, { id: 'w2', name: 'Walk In', people: 2, planned: false }],
+        missed: [{ id: 'm1', name: 'Missed Co', nowOn: TUE }] } }),
+      bd('2026-10-14', 'today', { sentSoFar: 4, past: { recorded: false, went: [{ id: 'w3', name: 'Today Co', people: 4, planned: true }], missed: [], people: 4 } }),
+      bd(THIS_THU, 'send'),
+      bd('2026-10-16', 'none'),
+    ] },
+    { start: '2026-10-19', label: 'Oct 19–25', which: 'next', off: null, canSkip: true, days: [
+      bd('2026-10-19', 'none'), bd(TUE, 'send'), bd(WED, 'send'), bd(THU, 'send'),
+      bd('2026-10-23', 'off', { skip: { to: '2026-10-27', toLabel: 'Tue Oct 27', brands: 2 } }),
+    ] },
+    { start: '2026-10-26', label: 'Oct 26 – Nov 1', which: 'later', off: { at: '2026-10-14T12:00:00Z', days: 3 }, canSkip: false, days: [
+      bd('2026-10-26', 'none'), bd('2026-10-27', 'off'), bd('2026-10-28', 'off'), bd('2026-10-29', 'off'), bd('2026-10-30', 'none'),
+    ] },
+  ];
 }
 const brief = (r) => ({ id: r.id, rank: r.rank, name: r.name, category: r.category, fit: r.fit, label: r.label, going: r.going, people: r.people, big: r.big, how: r.how });
 
@@ -210,6 +235,23 @@ const H = {
   undoWeekSpread: ({ preview }) => ({ ok: true, preview: !!preview, off: [{ name: 'Brand 5', day: 'Tue Oct 20' }], stays: ['Celsius'], unmark: ['Tue Oct 20'] }),
   setListDay: ({ date, on }) => { if (on === false) delete LIST_DAY[date]; else LIST_DAY[date] = true; return { ok: true, date, list: on !== false }; },
   planMoveBrand: ({ brandId, from, to }) => { if (AGAIN_ON[brandId]) AGAIN_ON[brandId] = to; else ON[brandId] = to; return { ok: true, from, to, unqueued: 0, result: { brandId, added: true, state: 'going', going: 3 } }; },
+  removeDay: ({ date, preview, confirm, expect }) => (preview
+    ? { preview: true, from: date, fromLabel: 'Wed Oct 21', to: THU, toLabel: 'Thu Oct 22', expect: 'rd1',
+        results: [{ brandId: 'h1', brandName: 'Hand On Day', added: true, going: 3 }, { brandId: 'x9', brandName: 'Stuck Co', added: false, reasonText: 'It rests a week' }] }
+    : { ok: true, from: date, to: THU, moved: 1, back: ['Stuck Co'], message: 'Wed Oct 21 is off · its plan moved to Thu Oct 22', confirm, expect }),
+  undoMoveDay: ({ date, preview }) => (preview
+    ? { ok: true, preview: true, date, label: 'Fri Oct 23', back: ['Brand A', 'Brand B'], stay: [] }
+    : { ok: true, date, back: ['Brand A', 'Brand B'] }),
+  setExtraSendingDay: ({ date, on }) => ({ ok: true, extraDays: [date], message: 'Fri Oct 16 added as a sending day.', on }),
+  skipWeek: ({ week, preview, confirm }) => (preview || !confirm
+    ? { preview: true, week, label: 'Oct 19–25', expect: 'sk1', days: [
+        { date: TUE, label: 'Tue Oct 20', brands: [{ id: 'c1', name: 'Celsius' }], to: '2026-11-03', toLabel: 'Tue Nov 3' },
+        { date: WED, label: 'Wed Oct 21', brands: [], to: null, toLabel: null },
+        { date: THU, label: 'Thu Oct 22', brands: [], to: null, toLabel: null }] }
+    : { ok: true, week, label: 'Oct 19–25', days: [], moved: 1, message: 'The week of Oct 19–25 is off · 1 brand moved on' }),
+  undoSkipWeek: ({ week, preview, confirm }) => (preview || !confirm
+    ? { ok: true, preview: true, week, label: 'Oct 26', days: [{ back: ['Brand Z'] }] }
+    : { ok: true, week, back: 1, message: 'The week is back on · 1 brand back on their days' }),
   planRemoveBrand: ({ brandId }) => { delete AGAIN_ON[brandId]; delete ON[brandId]; return { ok: true, unqueued: 0 }; },
   planAddBrands: ({ date, brandIds }) => ({ date, results: brandIds.map((id) => {
     if (REFUSE.has(id)) return { brandId: id, brandName: brandOf(id).name, added: false, reasonText: 'It rests a week, until Fri Oct 23.' };
@@ -302,6 +344,15 @@ async function main() {
   await page.goto(base + '/app.html');
   await page.waitForFunction(() => typeof window.loadWeekPlan === 'function');
 
+  // A day on the board: its week's tab first when the board shows another week.
+  async function pickDay(date) {
+    if (!(await has('[data-wppick="' + date + '"]'))) {
+      const wk = await page.evaluate((d) => wpDay(d).week, date);
+      await page.click('[data-wpweek="' + wk + '"]');
+    }
+    await page.click('[data-wppick="' + date + '"]');
+  }
+
   // 1. The tab --------------------------------------------------------
   await page.evaluate(() => gotoView('outreach'));
   const tabs = await page.$$eval('#sub-tabs .nav-item', (els) => els.map((e) => e.textContent));
@@ -311,8 +362,11 @@ async function main() {
   assert.deepEqual(last('weekBank').args, {}, 'reads weekBank — every coming day, no week picked');
   const names = await page.evaluate(() => ({ energy: CAT_NAMES.energy, cpg: CAT_NAMES.cpg, apparel: CAT_NAMES.apparel }));
   // The days: this week's and next week's, the first with room picked.
-  assert.equal(await page.$$eval('#wp-days .wp-day', (els) => els.length), 4, 'a button per coming sending day');
-  assert.match(await text('#wp-days'), /Adding to[\s\S]*This week[\s\S]*Thu Oct 15[\s\S]*35\s*\/ 35[\s\S]*Full ✓[\s\S]*Next week[\s\S]*Tue Oct 20[\s\S]*3\s*\/ 35[\s\S]*32 open[\s\S]*1 brand[\s\S]*Thu Oct 22[\s\S]*0\s*\/ 30/);
+  // The week board (Dec 19 2026): a tab per week, the picked day's week shown.
+  assert.equal(await page.$$eval('#wp-days .wpb-tab', (els) => els.length), 2, 'a tab per week');
+  assert.match(await text('#wp-days .wpb-tabs'), /This week[\s\S]*1 day[\s\S]*Next week[\s\S]*3 days/);
+  assert.match(await text('#wp-days .wpb-tab.on'), /Next week/, 'the week of the first day with room (Thursday is full)');
+  assert.match(await text('#wp-days .wpb-grid'), /Tue Oct 20[\s\S]*3\s*\/ 35[\s\S]*32 open[\s\S]*1 brand[\s\S]*Thu Oct 22[\s\S]*0\s*\/ 30/);
   assert.equal(await page.getAttribute('[data-wppick="' + TUE + '"]', 'aria-pressed'), 'true', 'the first day with room is picked (Thursday is full)');
   // One table of the brands still waiting.
   assert.ok(!(await has('#wp-bar')), 'the old week bar is gone');
@@ -395,6 +449,8 @@ async function main() {
 
   // 2. + day ------------------------------------------------------------
   await page.evaluate(() => { WP_GONE_MS = 400; });
+  // The board above the list is taller than the old row of days: bring the row into view first.
+  await page.$eval(rowOf('r5'), (el) => el.scrollIntoView({ block: 'center' }));
   const y6 = await top(rowOf('r6'));
   SLOW.fn = 'planAddBrands'; SLOW.ms = 500;
   n = count('planAddBrands');
@@ -404,7 +460,7 @@ async function main() {
   assert.match(await text(rowOf('r5')), /^✓\s*Brand 5\s*On Tue Oct 20 ✓\s*Undo/, 'the row keeps its place and says where it went');
   assert.match(await text('#wp-rail'), /Brand 5/, 'on the day at once');
   assert.match(await text('[data-wppick="' + TUE + '"]'), /6\s*\/ 35[\s\S]*2 brands/, 'the day counts it at once');
-  assert.ok(Math.abs((await top(rowOf('r6'))) - y6) < 1, 'the next brand did not slide under the mouse');
+  { const y6b = await top(rowOf('r6')); assert.ok(Math.abs(y6b - y6) < 1, 'the next brand did not slide under the mouse (' + y6 + ' → ' + y6b + ', scrollY ' + (await page.evaluate(() => scrollY)) + ')'); }
   assert.deepEqual((await waitFor('planAddBrands', n)).args, { date: TUE, brandIds: ['r5'] });
   SLOW.fn = '';
   await settle();
@@ -468,7 +524,7 @@ async function main() {
   console.log('✓ 2b Ready to go first: a brand that comes in waits at the end while the mouse is on the table');
 
   // 3. Picking a day ------------------------------------------------------
-  await page.click('[data-wppick="' + WED + '"]');
+  await pickDay(WED);
   assert.match(await text(rowOf('r1')), /\+ Wed 21/, 'every + now goes to Wednesday');
   assert.match(await text('#wp-rail'), /Wed Oct 21[\s\S]*3\s*\/ 35 people[\s\S]*Hand On Day\s*81[\s\S]*Best fit adds 7 brands \(26 people\) to the open spots by itself[\s\S]*Only what I put here/);
   await page.click('#wp-rail [data-wpstep="1"]');
@@ -703,9 +759,9 @@ async function main() {
   await settle();
   // Another day: what a result says about adding follows it.
   n = count('searchPlanBrands');
-  await page.click('[data-wppick="' + WED + '"]');
+  await pickDay(WED);
   assert.deepEqual((await waitFor('searchPlanBrands', n)).args, { q: 'prime', date: WED });
-  await page.click('[data-wppick="' + TUE + '"]');
+  await pickDay(TUE);
   await page.click('[data-wpclear]');
   assert.equal(await page.$eval('#wp-q', (el) => el.value), '');
   assert.ok(await has(rowOf('r1')), '× Back to the list');
@@ -751,10 +807,10 @@ async function main() {
   assert.deepEqual(calls.filter((c) => c.fn === 'undoWeekSpread').slice(-2).map((c) => c.args), [{ preview: true }, {}], 'it asks first');
   await settle();
   // A full week has nothing to fill.
-  await page.click('[data-wppick="' + THIS_THU + '"]');
+  await pickDay(THIS_THU);
   assert.ok(!(await has('[data-wpspread]')), 'this week is full: no Fill button');
   assert.match(await text('#wp-rail'), /Thu Oct 15[\s\S]*35\s*\/ 35 people[\s\S]*Full ✓/);
-  await page.click('[data-wppick="' + TUE + '"]');
+  await pickDay(TUE);
   // Esc cancels a preview.
   await page.click('[data-wpspread]');
   await page.waitForFunction(() => !document.getElementById('wp-pv').hidden);
@@ -790,7 +846,7 @@ async function main() {
   await page.setViewportSize({ width: 1440, height: 760 });
   await page.evaluate(() => loadWeekPlan());
   await page.waitForFunction(() => WP.data && WP.data.days[0].pinned.length === 40);
-  await page.click('[data-wppick="' + THIS_THU + '"]');
+  await pickDay(THIS_THU);
   await page.evaluate(() => window.scrollTo(0, 900));
   await page.waitForTimeout(150);
   const long = await page.evaluate(() => {
@@ -806,7 +862,7 @@ async function main() {
   // Short of room (the sidebar open, a smaller window): the day sits over the list, nothing sticks.
   await page.setViewportSize({ width: 1180, height: 800 });
   await page.evaluate(() => { window.scrollTo(0, 0); return loadWeekPlan(); });
-  await page.click('[data-wppick="' + TUE + '"]');
+  await pickDay(TUE);
   await page.waitForTimeout(150);
   const mid = await page.evaluate(() => {
     var xs = (sel) => [].slice.call(document.querySelector(sel).children).map((c) => Math.round(c.getBoundingClientRect().left));
@@ -838,6 +894,66 @@ async function main() {
   assert.ok(phone.btn, 'the + button is on screen');
   await shot('13-phone');
   console.log('✓ 13 a phone: the day first, then the brands, no sideways scroll');
+
+  // 14. The week board (Leo, Dec 19 2026) -------------------------------------------
+  await page.setViewportSize({ width: 1440, height: 900 });
+  BOARD.on = true;
+  PASSED.delete('c1'); ON.c1 = TUE; delete ON.r7;
+  await page.evaluate(() => { WP.week = ''; WP.day = ''; return loadWeekPlan(); });
+  await page.waitForSelector('#wp-days .wpb-tab');
+  assert.match(await text('#wp-days .wpb-tabs'), /This week[\s\S]*Oct 12–18[\s\S]*Next week[\s\S]*Oct 19–25[\s\S]*Week of Oct 26[\s\S]*Week off/, 'a tab per week, the week off says so');
+  // This week: a day gone by, planned against what went out, and today.
+  await page.click('[data-wpweek="2026-10-12"]');
+  const past = await text('#wp-days .wpb-grid');
+  assert.match(past, /Went out · 5 people · 2 brands[\s\S]*Went Co[\s\S]*Walk In[\s\S]*added[\s\S]*Planned, didn’t go \(1\)[\s\S]*Missed Co[\s\S]*→ Tue 20/, 'what went out beside what was planned');
+  assert.match(past, /Today · 4 people sent so far/, 'today so far');
+  // A weekday with no outreach: + Add this day.
+  n = count('setExtraSendingDay');
+  await page.click('[data-wpdayin="2026-10-16"]');
+  assert.deepEqual((await waitFor('setExtraSendingDay', n)).args, { date: '2026-10-16', on: true });
+  // Next week: drag a brand from Tuesday to Wednesday.
+  await page.click('[data-wpweek="2026-10-19"]');
+  await page.waitForSelector('[data-wpdrag="c1"]');
+  n = count('planMoveBrand');
+  await page.dragAndDrop('[data-wpdrag="c1"]', '[data-wpdrop="' + WED + '"]');
+  assert.deepEqual((await waitFor('planMoveBrand', n)).args, { brandId: 'c1', from: TUE, to: WED }, 'drag = Move');
+  await page.waitForFunction((w) => !!document.querySelector('[data-wpdrop="' + w + '"] [data-wpdrag="c1"]'), WED);
+  // A row of the list onto Thursday.
+  n = count('planAddBrands');
+  // (Both on screen: a test's drag doesn't scroll the page the way a person's does.)
+  await page.setViewportSize({ width: 1440, height: 1500 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.dragAndDrop(rowOf('r7'), '[data-wpdrop="' + THU + '"]');
+  assert.deepEqual((await waitFor('planAddBrands', n)).args, { date: THU, brandIds: ['r7'] }, 'a list row dropped on a day = + that day');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // − takes Wednesday out: it asks first, naming who goes where.
+  n = count('removeDay');
+  await page.click('[data-wpdayout="' + WED + '"]');
+  await waitFor('removeDay', n + 1);
+  assert.match(dialogs[dialogs.length - 1], /Take Wed Oct 21 out of the week\?[\s\S]*1 go to Thu Oct 22: Hand On Day[\s\S]*1 go back to waiting: Stuck Co/);
+  assert.deepEqual(last('removeDay').args, { date: WED, confirm: true, expect: 'rd1' });
+  // A day taken off comes back with its brands.
+  n = count('undoMoveDay');
+  await page.click('[data-wpdayback="2026-10-23"]');
+  await waitFor('undoMoveDay', n + 1);
+  assert.match(dialogs[dialogs.length - 1], /sends again[\s\S]*Back on it: Brand A, Brand B/);
+  assert.deepEqual(calls.filter((c) => c.fn === 'undoMoveDay').slice(-2).map((c) => c.args), [{ date: '2026-10-23', preview: true }, { date: '2026-10-23' }]);
+  // Take the whole week off: it names each day first.
+  n = count('skipWeek');
+  await page.click('[data-wpskip="2026-10-19"]');
+  await waitFor('skipWeek', n + 1);
+  assert.match(dialogs[dialogs.length - 1], /Take the week of Oct 19–25 off\?[\s\S]*Tue Oct 20: 1 brand → Tue Nov 3 \(Celsius\)[\s\S]*Wed Oct 21: nothing planned/);
+  assert.deepEqual(last('skipWeek').args, { week: '2026-10-19', confirm: true, expect: 'sk1' });
+  // The week off: Put it back.
+  await page.click('[data-wpweek="2026-10-26"]');
+  assert.match(await text('#wp-days .wpb-h'), /This week is off · Put it back/);
+  n = count('undoSkipWeek');
+  await page.click('[data-wpweekback="2026-10-26"]');
+  await waitFor('undoSkipWeek', n + 1);
+  assert.match(dialogs[dialogs.length - 1], /Put the week of Oct 26 back on\?[\s\S]*Brand Z/);
+  assert.deepEqual(last('undoSkipWeek').args, { week: '2026-10-26', confirm: true });
+  await shot('14-board');
+  console.log('✓ 14 the week board: weeks, a day gone by, drag between days and from the list, − a day, + a day, a day back, a week off and back');
 
   assert.deepEqual(errors, [], 'no page errors: ' + errors.join(' | '));
   await browser.close();

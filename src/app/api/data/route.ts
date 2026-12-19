@@ -94,7 +94,7 @@ import { actionText, argsBrief, readCommit, isReadAction, type DayCommit } from 
 import { findLinkedInPeople, logLinkedInPerson, undoLinkedInLog, checkNewPerson } from '@/lib/li-log-db'
 import { isLogStage } from '@/lib/li-log'
 import { rollWindow, findUnsent, planCarry, carryOrder, carryTimes, carryMisses, splitMissed, missesBefore, DROP_HOLD_DAYS, type Unsent, type CarryFacts, type CarryTier, type Moved, type DropOne } from '@/lib/carry'
-import { BANK_KEY, bankSize, cleanBank, addToBank, removeFromBank, putBack, handSpent, composeBank, planWeeks, weekStart as weekStartKey, weekRooms, spreadWeek, seeded, type BankState, type BankCand } from '@/lib/week-bank'
+import { BANK_KEY, bankSize, cleanBank, addToBank, removeFromBank, putBack, handSpent, composeBank, planWeeks, weekStart as weekStartKey, weekRooms, spreadWeek, seeded, boardDays, weekOffTargets, nextSendingAfter as nextSendingIn, pastDayCompare, addHistory, PLAN_HISTORY_KEY, type PlanHistory, type BankState, type BankCand } from '@/lib/week-bank'
 import { reachAgainOf, AGAIN_FROM_DAYS, AGAIN_DUE_DAYS, type Again } from '@/lib/reach-again'
 import { personWhere, basedAbroad } from '@/lib/abroad'
 import { workNeed, dueDays } from '@/lib/planned-first'
@@ -1913,6 +1913,34 @@ async function carryBrands(unsent: Map<string, Unsent>, to: string, plan: Outrea
 // from the plan as it was before the roll. A claim older than 30 s is a
 // roll that died, and the next request takes over.
 let carryCheckedFor = ''
+// Week plan's board (Leo, Dec 19 2026: "see what was supposed to go out
+// earlier in a week and what actually went out"): per day gone by, the
+// brands it was planned to send — pinned on it, what it showed by itself
+// (DAY_ROWS_KEY) and what the fill queued (AUTO_QUEUED_KEY) — written once,
+// by the morning roll, before the plan forgets the day (writePlan drops past
+// days). Setting outreachPlanHistory, 45 days (week-bank.ts addHistory).
+async function recordPlanHistory(days: string[], plan: OutreachPlan): Promise<void> {
+  if (!days.length) return
+  const [hist, rows, auto] = await Promise.all([
+    readJsonSetting<PlanHistory>(prisma, PLAN_HISTORY_KEY, {}),
+    readJsonSetting<{ day?: string; brandIds?: string[] }>(prisma, DAY_ROWS_KEY, {}),
+    readJsonSetting<Record<string, string[]>>(prisma, AUTO_QUEUED_KEY, {}),
+  ])
+  const today = localDayKey()
+  const at = new Date().toISOString()
+  let next: PlanHistory = hist && typeof hist === 'object' ? hist : {}
+  for (const d of days) {
+    const ids = [
+      ...(plan[d]?.brandIds ?? []),
+      ...(rows?.day === d && Array.isArray(rows.brandIds) ? rows.brandIds : []),
+      ...(auto && Array.isArray(auto[d]) ? auto[d] : []),
+    ].filter(x => typeof x === 'string')
+    next = addHistory(next, d, ids, at, today)
+  }
+  const value = JSON.stringify(next)
+  await prisma.setting.upsert({ where: { key: PLAN_HISTORY_KEY }, create: { key: PLAN_HISTORY_KEY, value }, update: { value } })
+}
+
 async function rollOverUnsent(): Promise<void> {
   const today = localDayKey()
   if (carryCheckedFor === today) return
@@ -1946,6 +1974,9 @@ async function rollOverUnsent(): Promise<void> {
   const days = rollWindow(today, v)
   if (days.length) {
     const plan = await readPlanRaw()
+    // What each day was planned to send, kept before the roll moves it on
+    // (Week plan's board: planned beside what went out).
+    await recordPlanHistory(days.filter(d => d < today), plan).catch(() => {})
     const extras = await readExtraDays()
     const to = isSendingKey(today, extras) ? today : planningDays(1, extras, { afterToday: true })[0]?.key
     // Onto a Best fit day (Leo, Oct 7 2026) only real commitments carry —
@@ -3836,6 +3867,109 @@ async function loadBankCtx(): Promise<BankCtx & { state: BankState }> {
   const plan = await readPlan()
   const [brands, rates, q, state] = await Promise.all([loadPlanBrands(prisma), recentAcceptRates(), readQueueCtx(), readBankState()])
   return { plan, brands, rates, q, state }
+}
+
+// Week plan's board: this week and the three after it (Leo's pick: four
+// weeks). Each week's days (boardDays: gone by, today, sending, off, none),
+// a day taken off with where its brands went (its Undo), the week taken off
+// whole, and for each day gone by this week what was planned beside what
+// went out (pastDayCompare; planned from outreachPlanHistory, written by the
+// morning roll — a day before the record began says so).
+const BOARD_WEEKS = 4
+async function weekBoard(today: string, ctx: { plan: OutreachPlan; brands: PlanBrand[]; q: QueueCtx }) {
+  const extras = ctx.q.extras as DaySet
+  const thisStart = weekStartKey(today)
+  const [skips, weeksOff, hist] = await Promise.all([
+    readSkipDays(),
+    readJsonSetting<Record<string, WeekOffLog>>(prisma, WEEKS_OFF_KEY, {}),
+    readJsonSetting<PlanHistory>(prisma, PLAN_HISTORY_KEY, {}),
+  ])
+  // What went out this week, by New York day and brand (invites dated that
+  // day, any status since — sentByCompany's rule), today included so far.
+  const sent = await prisma.target.findMany({
+    where: { sentAt: { gte: dayStartOf(thisStart) } },
+    select: { brandId: true, sentAt: true, brand: { select: { name: true } } },
+  })
+  const wentBy = new Map<string, Map<string, { id: string; name: string; people: number }>>()
+  for (const t of sent) {
+    const day = localDayKey(t.sentAt!)
+    const m = wentBy.get(day) ?? new Map()
+    const w = m.get(t.brandId) ?? { id: t.brandId, name: t.brand?.name ?? 'a brand', people: 0 }
+    w.people += 1
+    m.set(t.brandId, w)
+    wentBy.set(day, m)
+  }
+  const nameOf = new Map(ctx.brands.map(b => [b.id, b.name]))
+  const missing = [...new Set(Object.values(hist ?? {}).flatMap(h => h?.ids ?? []))].filter(id => !nameOf.has(id))
+  if (missing.length) {
+    for (const b of await prisma.brand.findMany({ where: { id: { in: missing } }, select: { id: true, name: true } })) nameOf.set(b.id, b.name)
+  }
+  const pinned = pinnedDays(ctx.plan, today)
+  const pastOff = extras.past?.skips ?? new Set<string>()
+  const weeks = Array.from({ length: BOARD_WEEKS }, (_, i) => addDaysKey(thisStart, 7 * i))
+  return weeks.map((start, i) => {
+    const days = boardDays(start, today, {
+      isSending: k => isSendingKey(k, extras),
+      isOff: k => !!extras.skips?.has(k),
+      hadSends: k => !!wentBy.get(k)?.size,
+    }).map(d => {
+      const log = skips.get(d.date)
+      const went = [...(wentBy.get(d.date)?.values() ?? [])].sort((a, b) => b.people - a.people)
+      const planned = hist?.[d.date] ? hist[d.date].ids.map(id => ({ id, name: nameOf.get(id) ?? 'a brand' })) : null
+      return {
+        ...d, label: dayLabel(d.date),
+        extra: extras.has(d.date) && !isRegularSendingKey(d.date),
+        wasOff: d.kind === 'past' && pastOff.has(d.date),
+        skip: log ? { to: log.to, toLabel: log.to ? dayLabel(log.to) : null, brands: log.pins.length } : null,
+        past: d.kind === 'past' ? pastDayCompare(planned, went, id => pinned.get(id) ?? null) : null,
+        sentSoFar: d.kind === 'today' ? went.reduce((n, w) => n + w.people, 0) : 0,
+      }
+    })
+    const off = weeksOff?.[start]
+    const coming = days.filter(d => d.kind === 'send' || d.kind === 'off')
+    return {
+      start, label: weekRangeLabel(start), which: i === 0 ? 'this' : i === 1 ? 'next' : 'later',
+      days,
+      // Taken off whole (skipWeek) and nothing left sending: Undo brings it back.
+      off: off && !coming.some(d => d.kind === 'send') ? { at: off.at, days: off.days.length } : null,
+      canSkip: coming.some(d => d.kind === 'send'),
+    }
+  })
+}
+
+// A week taken off (Week plan's board): which days it took and where each
+// one's brands went — undoSkipWeek takes back exactly those days.
+const WEEKS_OFF_KEY = 'outreachWeeksOff'
+type WeekOffLog = { at: string; by: string | null; days: Array<{ date: string; to: string | null }> }
+function weekRangeLabel(start: string): string {
+  const a = new Date(`${start}T12:00:00Z`), b = new Date(`${addDaysKey(start, 6)}T12:00:00Z`)
+  const m = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+  return a.getUTCMonth() === b.getUTCMonth()
+    ? `${m(a)} ${a.getUTCDate()}–${b.getUTCDate()}`
+    : `${m(a)} ${a.getUTCDate()} – ${m(b)} ${b.getUTCDate()}`
+}
+// What taking the week of `start` off would do, day by day.
+async function skipWeekView(start: string) {
+  const today = localDayKey()
+  const extras = await readExtraDays()
+  const days = Array.from({ length: 7 }, (_, i) => addDaysKey(start, i)).filter(k => k > today && isSendingKey(k, extras))
+  const later: string[] = []
+  for (let k = 7; k < 7 * 10 && later.length < 7; k++) {
+    const key = addDaysKey(start, k)
+    if (isSendingKey(key, extras)) later.push(key)
+  }
+  const targets = weekOffTargets(days, later)
+  const plan = await readPlan()
+  const ids = [...new Set(days.flatMap(d => plan[d]?.brandIds ?? []))]
+  const named = ids.length ? await prisma.brand.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : []
+  const nameOf = new Map(named.map(b => [b.id, b.name]))
+  const rows = days.map(d => {
+    const brands = (plan[d]?.brandIds ?? []).map(id => ({ id, name: nameOf.get(id) ?? 'a brand' }))
+    const to = targets[d] ?? null
+    return { date: d, label: dayLabel(d), category: plan[d]?.category ?? null, brands, to: brands.length ? to : null, toLabel: brands.length && to ? dayLabel(to) : null }
+  })
+  const expect = JSON.stringify([start, rows.map(r => [r.date, r.to, r.brands.map(b => b.id)]), [...extras].sort(), [...(extras.skips ?? [])].sort()])
+  return { week: start, label: weekRangeLabel(start), days: rows, expect }
 }
 
 // The week's sending days as columns: what is pinned on each (the
@@ -12068,14 +12202,15 @@ const handlers: Record<string, Handler> = {
   async weekBank({ week }: any = {}) {
     const ctx = await loadBankCtx()
     const today = localDayKey()
-    const weeks = planWeeks(today, k => isSendingKey(k, ctx.q.extras))
+    const weeks = planWeeks(today, k => isSendingKey(k, ctx.q.extras), BOARD_WEEKS - 1)
     const one = week ? weeks.find(w => w.which === week || w.start === week) ?? null : null
     const pick = one ?? weeks[0]
     const keys = one ? one.days : weeks.flatMap(w => w.days)
     const weekOf = new Map(weeks.flatMap(w => w.days.map(d => [d, w] as const)))
-    const [marks, spreadLog, ex] = await Promise.all([
+    const [marks, spreadLog, ex, board] = await Promise.all([
       readListDayMarks(), readWeekSpreadLog(),
       loadAgainExtras(ctx.brands.filter(isReached).map(b => b.id)),
+      weekBoard(today, ctx),
     ])
     const cur: any = await (handlers.getOutreachPlan as Handler)({ __roster: ctx.brands })
     const brandById = new Map(ctx.brands.map(b => [b.id, b]))
@@ -12128,6 +12263,7 @@ const handlers: Record<string, Handler> = {
       cap: DAILY_SEND_LIMIT, passDays: PASS_DAYS,
       linkedin: { limit: LINKEDIN_WEEK_LIMIT, sentLast7: cur?.linkedinWeek?.sentLast7 ?? 0 },
       priority: Object.fromEntries(CATEGORY_KEYS.map(k => [k, categoryPriority(k)])),
+      board,
     }
   },
 
@@ -12333,7 +12469,7 @@ const handlers: Record<string, Handler> = {
     }
 
     const ctx = await loadBankCtx()
-    const weeks = planWeeks(today, k => isSendingKey(k, ctx.q.extras))
+    const weeks = planWeeks(today, k => isSendingKey(k, ctx.q.extras), BOARD_WEEKS - 1)
     const pick = weeks.find(w => w.which === week || w.start === week) ?? weeks[0]
     if (!pick.days.length) return { ok: false, message: 'No sending days that week', days: [], left: [] }
     const marks = await readListDayMarks()
@@ -12751,6 +12887,89 @@ const handlers: Record<string, Handler> = {
     let unqueued = 0
     if (toIsToday) for (const id of r.back) unqueued += await unstampToday(id)
     return { ok: true, ...summary, unqueued }
+  },
+
+  // ── Week plan's board (Leo, Dec 19 2026: "skip weeks … add days and
+  // subtract days from a week") ─────────────────────────────────────────
+  // Take a week off: every sending day of the week still to come goes off
+  // (moveDay, one day at a time), and each day's brands go to the same place
+  // in the first later week that still sends (weekOffTargets: Tue → its first
+  // sending day…). preview (the default without confirm) names each day, its
+  // brands and where they go; apply needs confirm + the preview's expect.
+  // Setting outreachWeeksOff keeps which days it took, for undoSkipWeek.
+  async skipWeek({ week, preview = false, confirm = false, expect, __user }: any) {
+    if (!isDayKey(week)) throw new Error('Bad week')
+    const start = weekStartKey(String(week))
+    const view = await skipWeekView(start)
+    if (!view.days.length) return { ok: false, week: start, label: view.label, message: `Nothing left to take off the week of ${view.label}` }
+    if (preview || !confirm) return { preview: true, ...view }
+    if (expect !== view.expect) return { preview: true, ...view, stale: true }
+    const done: Array<{ date: string; to: string | null; moved: number; back: string[] }> = []
+    for (const d of view.days) {
+      const to = d.brands.length ? d.to : null
+      let pv: any = await (handlers.moveDay as Handler)({ from: d.date, to, preview: true })
+      let r: any = await (handlers.moveDay as Handler)({ from: d.date, to, confirm: true, expect: pv.expect, __user })
+      if (r?.stale) {
+        pv = await (handlers.moveDay as Handler)({ from: d.date, to, preview: true })
+        r = await (handlers.moveDay as Handler)({ from: d.date, to, confirm: true, expect: pv.expect, __user })
+      }
+      if (r?.ok) done.push({ date: d.date, to, moved: Number(r.moved) || 0, back: r.back ?? [] })
+    }
+    const log = await readJsonSetting<Record<string, WeekOffLog>>(prisma, WEEKS_OFF_KEY, {})
+    const today = localDayKey()
+    const keep: Record<string, WeekOffLog> = {}
+    for (const [k, v] of Object.entries(log ?? {})) if (isDayKey(k) && addDaysKey(k, 6) >= today) keep[k] = v
+    keep[start] = { at: new Date().toISOString(), by: __user ?? null, days: done.map(x => ({ date: x.date, to: x.to })) }
+    await writeJsonSetting(prisma, WEEKS_OFF_KEY, keep)
+    const moved = done.reduce((n, x) => n + x.moved, 0)
+    return {
+      ok: true, week: start, label: view.label, days: done,
+      moved, message: `The week of ${view.label} is off` + (moved ? ` · ${moved} brand${moved === 1 ? '' : 's'} moved on` : ''),
+    }
+  },
+
+  // The week back: each day the week off took comes back (undoMoveDay, last
+  // day first) with the brands still where the move put them. preview names
+  // what comes back and what stays; apply needs confirm.
+  async undoSkipWeek({ week, preview = false, confirm = false }: any) {
+    if (!isDayKey(week)) throw new Error('Bad week')
+    const start = weekStartKey(String(week))
+    const log = await readJsonSetting<Record<string, WeekOffLog>>(prisma, WEEKS_OFF_KEY, {})
+    const entry = log?.[start]
+    const skips = await readSkipDays()
+    const days = (entry?.days ?? []).map(d => d.date).filter(d => skips.has(d)).sort().reverse()
+    if (!days.length) return { ok: false, week: start, message: 'Nothing to undo for that week' }
+    if (preview || !confirm) {
+      const each = await Promise.all(days.map(d => (handlers.undoMoveDay as Handler)({ date: d, preview: true })))
+      return { ok: true, preview: true, week: start, label: dayLabel(start).replace(/^\w+ /, ''), days: each.reverse() }
+    }
+    const results: any[] = []
+    for (const d of days) results.push(await (handlers.undoMoveDay as Handler)({ date: d }))
+    const rest = { ...(log ?? {}) }
+    delete rest[start]
+    await writeJsonSetting(prisma, WEEKS_OFF_KEY, rest)
+    const back = results.reduce((n, r) => n + (Array.isArray(r?.back) ? r.back.length : 0), 0)
+    return { ok: true, week: start, days: results.reverse(), back, message: `The week is back on` + (back ? ` · ${back} brand${back === 1 ? '' : 's'} back on their days` : '') }
+  },
+
+  // Take one day out of a week (the board's −): the day goes off and its
+  // brands go to the next sending day (Leo's pick); what doesn't fit there
+  // waits for the day after, as on any full day. moveDay does the work;
+  // preview / confirm / expect are its own. Undo = undoMoveDay.
+  async removeDay({ date, preview = false, confirm = false, expect, __user }: any) {
+    if (!isDayKey(date)) throw new Error('Bad date')
+    const extras = await readExtraDays()
+    const from = String(date)
+    const plan = await readPlan()
+    const ahead: string[] = []
+    for (let k = 1; k <= 70 && ahead.length < 3; k++) {
+      const key = addDaysKey(from, k)
+      if (isSendingKey(key, extras)) ahead.push(key)
+    }
+    const hasPlan = !!(plan[from]?.brandIds?.length || plan[from]?.category)
+    const to = hasPlan ? nextSendingIn(from, ahead) : null
+    if (preview || !confirm) return await (handlers.moveDay as Handler)({ from, to, preview: true })
+    return await (handlers.moveDay as Handler)({ from, to, confirm: true, expect, __user })
   },
 
   // "Didn't get to it": what's left of today — pinned brands with nothing

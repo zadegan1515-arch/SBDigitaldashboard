@@ -40,6 +40,7 @@ const NEEDS_YES: Record<string, string[]> = {
   saveBrandWebsites: ['confirm'], undoBrandWebsites: ['confirm'],
   sendToInstantly: ['confirm'], undoSendToInstantly: ['confirm'],
   removePeople: ['confirm'], undoRemovePeople: ['confirm'],
+  skipWeek: ['confirm'], undoSkipWeek: ['confirm'], removeDay: ['confirm'],
 }
 // Calls that preview unless told preview: false.
 const PREVIEW_BY_DEFAULT = new Set(['researchImport', 'researchUndo', 'deadWeight', 'deadWeightUndo'])
@@ -121,6 +122,9 @@ export function actionText(fn: string, args: any, result: any): string | null {
     case 'weekBankRemove': return `Took ${plural(count(a.brandIds), 'brand')} off the week list`
     case 'weekBankPutBack': return `Put ${plural(count(a.brandIds), 'brand')} back on the week list`
     case 'weekBankSize': return `Set the week list to ${Number(r.size ?? a.size) || 0} brands`
+    case 'skipWeek': return `Took the week of ${s(r.label || a.week)} off (${plural(count(r.days), 'day')}${r.moved ? ', ' + plural(Number(r.moved), 'brand') + ' moved on' : ''})`
+    case 'undoSkipWeek': return `Put the week of ${s(a.week)} back on`
+    case 'removeDay': return `Took ${s(a.date)} out of the week${r.to ? ' — its brands go ' + s(r.to) : ''}`
     case 'weekSpread': return `Spread the week list onto ${plural(count(a.days), 'day')} (${Array.isArray(r.days) ? r.days.reduce((n: number, d: any) => n + (Number(d?.added) || 0), 0) : 0} brands)`
     case 'undoWeekSpread': return 'Took back the last week list spread'
     case 'reachAgain': return `Reached out again at ${s(r.brandName) || 'a brand'}: ${plural(count(r.people), 'person', 'people')} on ${s(r.label || a.date)}`

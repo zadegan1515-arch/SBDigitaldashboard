@@ -154,7 +154,60 @@ is('went out after: spent', W.handSpent('2026-10-18T10:00:00Z', '2026-10-20T15:0
   const r = W.spreadWeek(days, brands, W.seeded(11))
   is('tue takes 2, wed the rest', [r.put.tue.length, r.put.wed.length], [2, 4])
 }
-is('seeded is in [0, 1)', Array.from({ length: 50 }, (_, i) => W.seeded(i)()).every(x => x >= 0 && x < 1), true)
+// ---- the week board (Dec 19 2026) ------------------------------------------------
+{
+  const tueWedThu = k => [2, 3, 4].includes(new Date(k + 'T12:00:00Z').getUTCDay())
+  // Four weeks: this week and three after.
+  is('four weeks from a Saturday', W.planWeeks('2026-12-19', tueWedThu, 3).map(w => [w.which, w.start, w.days.length]),
+    [['next', '2026-12-21', 3], ['later', '2026-12-28', 3], ['later', '2027-01-04', 3]])
+  is('four weeks from a Monday', W.planWeeks('2026-12-21', tueWedThu, 3).map(w => w.which), ['this', 'next', 'later', 'later'])
+  is('default stays this week and next', W.planWeeks('2026-10-19', tueWedThu).length, 2)
+
+  // A week's days: Mon–Fri always, the weekend only when used.
+  const off = new Set(['2026-12-24'])
+  const bd = W.boardDays('2026-12-21', '2026-12-22', { isSending: k => tueWedThu(k) && !off.has(k), isOff: k => off.has(k) })
+  is('board days of a week', bd.map(d => [d.date.slice(8), d.kind]),
+    [['21', 'past'], ['22', 'today'], ['23', 'send'], ['24', 'off'], ['25', 'none']])
+  const wk = W.boardDays('2026-12-14', '2026-12-22', { isSending: tueWedThu, isOff: () => false, hadSends: k => k === '2026-12-19' })
+  is('a Saturday with sends shows', wk.map(d => d.date.slice(8)), ['14', '15', '16', '17', '18', '19'])
+  const sat = W.boardDays('2026-12-28', '2026-12-22', { isSending: k => tueWedThu(k) || k === '2027-01-02', isOff: () => false })
+  is('an opened Saturday shows', sat.some(d => d.date === '2027-01-02' && d.kind === 'send'), true)
+
+  // A week off: day by day into the first later week that sends.
+  is('Tue/Wed/Thu → the same days of the next sending week',
+    W.weekOffTargets(['2026-12-22', '2026-12-23', '2026-12-24'], ['2027-01-05', '2027-01-06', '2027-01-07', '2027-01-12']),
+    { '2026-12-22': '2027-01-05', '2026-12-23': '2027-01-06', '2026-12-24': '2027-01-07' })
+  is('a shorter week takes the rest on its last day',
+    W.weekOffTargets(['a1', 'a2', 'a3'], ['2027-01-05', '2027-01-07']),
+    { a1: '2027-01-05', a2: '2027-01-07', a3: '2027-01-07' })
+  is('nowhere to go: null', W.weekOffTargets(['2026-12-22'], []), { '2026-12-22': null })
+
+  is('next sending day after', W.nextSendingAfter('2026-12-22', ['2026-12-24', '2026-12-23', '2026-12-29']), '2026-12-23')
+  is('none after', W.nextSendingAfter('2026-12-24', ['2026-12-22']), null)
+
+  // A day gone by: planned against what went out.
+  const cmp = W.pastDayCompare(
+    [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }],
+    [{ id: 'a', name: 'A', people: 3 }, { id: 'c', name: 'C', people: 2 }],
+    id => (id === 'b' ? '2026-12-29' : null))
+  is('went out: planned or not', cmp.went.map(w => [w.id, w.planned]), [['a', true], ['c', false]])
+  is('planned, didn’t go, and where it is now', cmp.missed, [{ id: 'b', name: 'B', nowOn: '2026-12-29' }])
+  is('people counted', cmp.people, 5)
+  const unrec = W.pastDayCompare(null, [{ id: 'a', name: 'A', people: 1 }], () => null)
+  is('not recorded: nothing called unplanned', [unrec.recorded, unrec.went[0].planned, unrec.missed.length], [false, true, 0])
+
+  // The record: first one stands, old days age out.
+  let h = W.addHistory({}, '2026-12-22', ['a', 'b', 'a'], 't1', '2026-12-23')
+  is('recorded once, no repeats', h['2026-12-22'].ids, ['a', 'b'])
+  h = W.addHistory(h, '2026-12-22', ['z'], 't2', '2026-12-23')
+  is('a second roll never rewrites it', h['2026-12-22'].ids, ['a', 'b'])
+  h = W.addHistory(h, '2026-12-23', [], 't3', '2026-12-24')
+  is('an empty day is not recorded', '2026-12-23' in h, false)
+  h = W.addHistory(h, '2027-02-20', ['q'], 't4', '2027-02-21')
+  is('older than the window drops out', '2026-12-22' in h, false)
+}
+
+is('seeded is in [0, 1)',Array.from({ length: 50 }, (_, i) => W.seeded(i)()).every(x => x >= 0 && x < 1), true)
 
 console.log(fail ? `\n${fail} failed, ${pass} passed` : `week-bank: all ${pass} passed`)
 process.exit(fail ? 1 : 0)

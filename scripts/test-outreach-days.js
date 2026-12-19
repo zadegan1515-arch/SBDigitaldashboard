@@ -333,7 +333,7 @@ async function main() {
   await page.waitForFunction(() => document.getElementById('weekplan').classList.contains('active'));
   await page.waitForFunction(() => !!document.querySelector('#wp-days [data-wppick="2026-12-03"]'));
   assert.equal(await page.evaluate(() => WP.day), '2026-12-03', 'Week plan opens with that day picked');
-  assert.equal(await page.$eval('#wp-days [data-wppick="2026-12-03"]', (e) => e.classList.contains('on')), true);
+  assert.equal(await page.$eval('#wp-days [data-wppick="2026-12-03"]', (e) => e.getAttribute('aria-pressed')), 'true', 'lit on the week board');
   console.log('✓ 6 Change this day opens Week plan on that day');
 
   // 9. A coming day changed in place ---------------------------------------------
