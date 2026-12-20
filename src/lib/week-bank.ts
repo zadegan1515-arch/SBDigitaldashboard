@@ -122,16 +122,27 @@ export function compareBank(x: { fit: number; ready: boolean; name: string }, y:
 // the next-ranked brand comes in); one Leo added stays on it, uncounted,
 // until something goes out to it. More waiting hand adds than `size` and
 // the waiting list is just those.
-export function composeBank(cands: BankCand[], state: BankState): {
+//
+// The queue pool's score filter (Leo, Dec 20 2026: "a queue pool which i
+// should be able to filter to have like brands over 75 rated on"): with
+// minFit, every waiting brand at that Brand Fit or higher — not only the
+// next `size` — up to POOL_MAX; a hand add under it is left out of the view.
+export const POOL_MAX = 600
+export function poolMinFit(v: unknown): number {
+  const n = Math.round(Number(v))
+  return Number.isFinite(n) && n > 0 ? Math.min(200, n) : 0
+}
+export function composeBank(cands: BankCand[], state: BankState, opts: { minFit?: number } = {}): {
   list: Array<BankCand & { how: 'hand' | 'auto' }>
   // System picks left out past `size` (the next ones in, as places open).
   autoLeft: number
 } {
+  const min = poolMinFit(opts.minFit)
   const handIds = new Set(state.hand.map(h => h.id))
-  const hand = cands.filter(c => handIds.has(c.id))
-  const room = Math.max(0, state.size - hand.filter(c => !c.placed).length)
+  const hand = cands.filter(c => handIds.has(c.id) && (!min || c.fit >= min))
+  const room = min ? POOL_MAX : Math.max(0, state.size - hand.filter(c => !c.placed).length)
   const auto = cands
-    .filter(c => c.auto && !c.placed && !handIds.has(c.id) && !(c.id in state.removed))
+    .filter(c => c.auto && !c.placed && !handIds.has(c.id) && !(c.id in state.removed) && (!min || c.fit >= min))
     .sort(compareBank)
   const list = [
     ...hand.map(c => ({ ...c, how: 'hand' as const })),

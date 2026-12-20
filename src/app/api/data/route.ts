@@ -94,7 +94,7 @@ import { actionText, argsBrief, readCommit, isReadAction, type DayCommit } from 
 import { findLinkedInPeople, logLinkedInPerson, undoLinkedInLog, checkNewPerson } from '@/lib/li-log-db'
 import { isLogStage } from '@/lib/li-log'
 import { rollWindow, findUnsent, planCarry, carryOrder, carryTimes, carryMisses, splitMissed, missesBefore, DROP_HOLD_DAYS, type Unsent, type CarryFacts, type CarryTier, type Moved, type DropOne } from '@/lib/carry'
-import { BANK_KEY, bankSize, cleanBank, addToBank, removeFromBank, putBack, handSpent, composeBank, planWeeks, weekStart as weekStartKey, weekRooms, spreadWeek, seeded, boardDays, weekOffTargets, nextSendingAfter as nextSendingIn, pastDayCompare, addHistory, PLAN_HISTORY_KEY, type PlanHistory, type BankState, type BankCand } from '@/lib/week-bank'
+import { BANK_KEY, bankSize, cleanBank, addToBank, removeFromBank, putBack, handSpent, composeBank, poolMinFit, planWeeks, weekStart as weekStartKey, weekRooms, spreadWeek, seeded, boardDays, weekOffTargets, nextSendingAfter as nextSendingIn, pastDayCompare, addHistory, PLAN_HISTORY_KEY, type PlanHistory, type BankState, type BankCand } from '@/lib/week-bank'
 import { reachAgainOf, AGAIN_FROM_DAYS, AGAIN_DUE_DAYS, type Again } from '@/lib/reach-again'
 import { personWhere, basedAbroad } from '@/lib/abroad'
 import { workNeed, dueDays } from '@/lib/planned-first'
@@ -3793,7 +3793,7 @@ type BankCtx = { brands: PlanBrand[]; rates: AcceptRates; q: QueueCtx; plan: Out
 // brand has its place; one Leo added stays on it, uncounted (rank 0), until
 // something goes out to it. `day` = the day the people are counted for (the
 // first coming sending day).
-function buildBank(ctx: BankCtx, state: BankState, opts: { day?: string } = {}) {
+function buildBank(ctx: BankCtx, state: BankState, opts: { day?: string; minFit?: number } = {}) {
   const today = localDayKey()
   const dayStart = startOfLocalDay()
   const pinnedOn = pinnedDays(ctx.plan, today)
@@ -3835,7 +3835,7 @@ function buildBank(ctx: BankCtx, state: BankState, opts: { day?: string } = {}) 
     info.set(b.id, { b, label, people: p.people, refusal, reason: p.reason, where, pinned })
     cands.push({ id: b.id, name: b.name, fit: f.score, ready: label.kind === 'ready', auto, placed: where !== 'waiting' })
   }
-  const { list, autoLeft } = composeBank(cands, state)
+  const { list, autoLeft } = composeBank(cands, state, { minFit: opts.minFit })
   // The rank counts the waiting brands only: 1 is the next brand to place.
   let n = 0
   const rows: BankRow[] = list.map(c => {
@@ -12199,8 +12199,11 @@ const handlers: Record<string, Handler> = {
   // sending day of this week and next (Leo, Nov 19 2026: one table, a day
   // picked once at the top). week = 'this' | 'next' | a Monday key narrows
   // the days to that week (the spread works a week at a time).
-  async weekBank({ week }: any = {}) {
+  // minFit = the queue pool's score filter: every waiting brand at that
+  // Brand Fit or higher (composeBank), not only the next `size`.
+  async weekBank({ week, minFit }: any = {}) {
     const ctx = await loadBankCtx()
+    const min = poolMinFit(minFit)
     const today = localDayKey()
     const weeks = planWeeks(today, k => isSendingKey(k, ctx.q.extras), BOARD_WEEKS - 1)
     const one = week ? weeks.find(w => w.which === week || w.start === week) ?? null : null
@@ -12219,7 +12222,7 @@ const handlers: Record<string, Handler> = {
       ...d, week: weekOf.get(d.date)?.start ?? pick.start, which: weekOf.get(d.date)?.which ?? pick.which,
       pinned: d.pinned.map(p => ({ ...p, fit: fitOf(p.id) })),
     }))
-    const bank = buildBank(ctx, ctx.state, { day: keys[0] })
+    const bank = buildBank(ctx, ctx.state, { day: keys[0], minFit: min })
     // Reach out again: reached before, a decision maker never contacted.
     const again = againRows(ctx.brands, { today, ex, q: ctx.q, rates: ctx.rates, plan: ctx.plan })
     // Hand adds that left the list (reached since, archived…) leave the
@@ -12246,7 +12249,7 @@ const handlers: Record<string, Handler> = {
       week: pick.start, which: pick.which,
       days,
       bank: {
-        size: ctx.state.size, rows: bank.rows, autoLeft: bank.autoLeft,
+        size: ctx.state.size, minFit: min, rows: bank.rows, autoLeft: bank.autoLeft,
         hand: bank.rows.filter(r => r.how === 'hand').length,
         waiting: bank.rows.filter(r => r.where === 'waiting').length,
         onDays: bank.rows.filter(r => r.where === 'day').length,

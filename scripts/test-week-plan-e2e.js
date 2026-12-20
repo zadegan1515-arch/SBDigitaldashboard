@@ -120,6 +120,11 @@ const ok = (name) => { n++; console.log('  ok — ' + name); };
     assert.deepEqual(fits, [...fits].sort((a, b) => b - a), 'best Brand Fit first');
     assert.deepEqual(wb.bank.rows.map(r => r.rank), wb.bank.rows.map((_, i) => i + 1), 'ranked 1..n');
     assert.ok(wb.bank.rows.every(r => r.where === 'waiting' && r.going === 3), 'all waiting, three people each');
+    // The queue pool's score filter: every waiting brand at that Brand Fit or more.
+    const mid = fits[Math.floor(fits.length / 2)]
+    const pool = await data('weekBank', { minFit: mid })
+    assert.equal(pool.bank.minFit, mid, 'says the score it used')
+    assert.deepEqual(pool.bank.rows.map(r => r.id), wb.bank.rows.filter(r => r.fit >= mid).map(r => r.id), 'minFit: just the brands at that score or more')
     // Every coming sending day of this week and next (the page picks the day
     // once); a week named narrows it to that week's (the spread's).
     assert.deepEqual(wb.days.map(d => d.date), wb.weeks.flatMap(w => w.days), 'the days: every coming sending day of the weeks offered');

@@ -634,6 +634,17 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   skipWeek / undoSkipWeek / removeDay are ClaudeActions only with `confirm` (claude-day.ts NEEDS_YES). **Not built** (ask Leo
   first): copying a whole week to another, a week's own category, dragging onto a day off to reopen it. Tests: the board's
   rules in `test-week-bank.mjs`, the page in `test-week-plan.js` (14), real handlers in `test-week-plan-e2e.js` (the last two).
+- **Week plan → Drop and the queue pool** (Leo, Dec 20 2026: "click on a day and easily remove a brand or put a brand off
+  outreach for a month which should be called drop … a queue pool which i should be able to filter to have like brands over
+  75 rated on to add to each day"). **Drop** = Week plan's word for the month's Pass (`wpPass` → passBrandToday, unchanged
+  server-side; the list rows, the rail, the Move… menu, the ghost rows "Dropped for a month", the fold "Dropped — back by
+  themselves"; the rest of the site still says Pass). Every brand on a board day and in the rail has **Drop** beside **×**
+  (× = back to the pool). Drop is **one click, no question**; off a day it leaves a dashed "Dropped · Undo" on that day for
+  20 s (`WP.dropped`, `wpDroppedHtml`, `wpUndrop` → wpUnpass: the Drop lifted, back on that day). **The queue pool** = the
+  list, retitled, with score chips Any score / 50+ / 65+ / 75+ / 90+ (`WP_MINFIT`, per browser in localStorage
+  `sb.wpMinFit`; `wpArgs` → `weekBank({ minFit })`): with a score, **every waiting brand at that Brand Fit or higher** —
+  not only the next `weekBankSize` (`composeBank(…, { minFit })`, `poolMinFit`, up to `POOL_MAX` 600; a hand add under the
+  score is out of the view; "Show the next" is hidden). Tests: `test-week-bank.mjs`, `test-week-plan.js` (15), the e2e.
 - **The Reached tag** (Leo, Oct 18 2026: "all over the site for any brand that has been reached out to i want a tag that
   shows that"): `reachedBrands` = every brand reached out to by `isReached`'s rule (an invite ever — logged outside the
   queue or withdrawn since, an accept / reply, a hand or machine email) → { id: [first day, last day, stage r/a/i/e/w,

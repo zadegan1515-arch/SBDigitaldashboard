@@ -122,11 +122,11 @@ const LIST_DAY = { [TUE]: true };
 
 // The list as the server builds it: the next SIZE brands still waiting
 // (hand adds count), then the hand adds that aren't waiting (rank 0).
-function bankRows() {
-  const waiting = BASE.filter((r) => !OFF.has(r.id) && !PASSED.has(r.id) && !ON[r.id] && !AGAIN_ON[r.id]);
+function bankRows(minFit = 0) {
+  const waiting = BASE.filter((r) => !OFF.has(r.id) && !PASSED.has(r.id) && !ON[r.id] && !AGAIN_ON[r.id] && (!minFit || r.fit >= minFit));
   const hands = waiting.filter((r) => HAND.has(r.id));
   const autos = waiting.filter((r) => !HAND.has(r.id));
-  const room = Math.max(0, SIZE - hands.length);
+  const room = minFit ? 600 : Math.max(0, SIZE - hands.length);
   let n = 0;
   const list = hands.concat(autos.slice(0, room)).sort((a, b) => b.fit - a.fit)
     .map((r) => Object.assign({}, r, { rank: ++n, how: HAND.has(r.id) ? 'hand' : 'auto', where: 'waiting', day: null, why: null }));
@@ -135,7 +135,8 @@ function bankRows() {
     .map((r) => Object.assign({}, r, { rank: 0, how: 'hand', where: ON[r.id] ? 'day' : r.cant ? 'cant' : 'waiting', day: ON[r.id] || null, why: r.cant || null }));
   return { rows: list.concat(placed), autoLeft: Math.max(0, autos.length - room) };
 }
-function weekBank() {
+function weekBank(args = {}) {
+  const minFit = Number(args.minFit) || 0;
   const again = AGAIN.filter((a) => !PASSED.has(a.id)).map((a) => Object.assign({}, a, { pinnedOn: AGAIN_ON[a.id] || null }));
   const days = DAYS.map((d) => {
     const pinned = (d.date === THIS_THU ? FULL : [])
@@ -143,13 +144,13 @@ function weekBank() {
       .concat(Object.keys(AGAIN_ON).filter((id) => AGAIN_ON[id] === d.date).map(pin));
     return Object.assign({}, d, { list: !!LIST_DAY[d.date], pinned, keptPeople: pinned.reduce((n, p) => n + p.going, 0), room: 0 });
   });
-  const b = bankRows();
+  const b = bankRows(minFit);
   return {
     today: '2026-10-14',
     weeks: [{ start: '2026-10-12', which: 'this', days: [THIS_THU], labels: ['Thu Oct 15'] }, { start: '2026-10-19', which: 'next', days: [TUE, WED, THU], labels: ['Tue Oct 20', 'Wed Oct 21', 'Thu Oct 22'] }],
     week: '2026-10-12', which: 'this',
     days,
-    bank: { size: SIZE, rows: b.rows, autoLeft: b.autoLeft, hand: b.rows.filter((r) => r.how === 'hand').length,
+    bank: { size: SIZE, minFit, rows: b.rows, autoLeft: b.autoLeft, hand: b.rows.filter((r) => r.how === 'hand').length,
       waiting: b.rows.filter((r) => r.where === 'waiting').length, onDays: 0,
       removed: [{ id: 'gone1', name: 'Taken Off Co', category: 'cpg', at: '2026-10-13T13:00:00Z' }].concat([...OFF].map((id) => ({ id, name: brandOf(id).name, category: brandOf(id).category, at: '2026-10-14T13:00:00Z' }))),
       passed: [{ id: 'pz', name: 'Old Pass Co', category: 'cpg', until: '2026-11-02T17:00:00Z', reached: false }].concat([...PASSED].map((id) => ({ id, name: brandOf(id).name, category: brandOf(id).category, until: '2026-11-13T17:00:00Z', reached: false }))) },
@@ -374,9 +375,9 @@ async function main() {
   assert.match(await text('#wp-list .wp-head'), /#\s*Brand\s*Score\s*Category\s*Would go/);
   assert.equal(await liveRows(), 60, 'the next 60');
   assert.match(await text('#wp-views'), /1–60\s*By category\s*Reach out again\s*30/);
-  assert.match(await text('#wp-filters'), /The next 60 brands by Brand Fit, never reached out to · 59 ready to go · 1 added by you · 6 more behind them[\s\S]*Ready to go first[\s\S]*Show the next/);
+  assert.match(await text('#wp-filters'), /Queue pool\s*Any score\s*50\+\s*65\+\s*75\+\s*90\+[\s\S]*Ready to go first[\s\S]*Show the next[\s\S]*The next 60 brands by Brand Fit, never reached out to · 59 ready to go · 1 added by you · 6 more behind them/);
   assert.equal(await page.isChecked('#wp-filters [data-wpready]'), false, 'off here (the init script), so the list is plain Brand Fit order');
-  assert.match(await text(rowOf('r1')), new RegExp('^1\\s*Brand 1\\s*99\\s*' + names.energy + '\\s*3 people\\s*\\+ Tue 20\\s*Pass'), 'place, name, score, category, who would go, + the day, Pass');
+  assert.match(await text(rowOf('r1')), new RegExp('^1\\s*Brand 1\\s*99\\s*' + names.energy + '\\s*3 people\\s*\\+ Tue 20\\s*Drop'), 'place, name, score, category, who would go, + the day, Pass');
   await page.waitForFunction(() => /Outreached Sep 22/.test(document.querySelector('#wp-list [data-wpid="r2"]').textContent));
   assert.match(await text(rowOf('r2')), /^2\s*Ghost\s*yours\s*Outreached Sep 22/, 'a brand he added says so, with its Reached tag');
   assert.match(await text(rowOf('r3')), /Thin Co\s*Thin · 1 reachable[\s\S]*1 person/, 'a brand short on people says so');
@@ -543,19 +544,19 @@ async function main() {
   assert.deepEqual((await waitFor('passBrandToday', n)).args, { brandId: 'r8' }, 'one click');
   assert.equal(dialogs.length, d0, 'a waiting brand: no question');
   await settle();
-  assert.match(await text(rowOf('r8')), /Brand 8\s*Passed for a month — back Nov 13\s*Undo/);
+  assert.match(await text(rowOf('r8')), /Brand 8\s*Dropped for a month — back Nov 13\s*Undo/);
   n = count('passBrandToday');
   await page.click(rowOf('r8') + ' [data-wpundo1]');
   assert.deepEqual((await waitFor('passBrandToday', n)).args, { brandId: 'r8', on: false }, 'Undo lifts the Pass');
   await settle();
-  assert.match(await text(rowOf('r8')), /Brand 8[\s\S]*\+ Tue 20\s*Pass/);
+  assert.match(await text(rowOf('r8')), /Brand 8[\s\S]*\+ Tue 20\s*Drop/);
   // Passed and left: it waits in the Passed fold, and can come back sooner.
   await page.click(rowOf('r8') + ' [data-wppass]');
   await settle();
   await mouseOff();
   assert.ok(!(await has(rowOf('r8'))));
   assert.equal(await liveRows(), 60, 'the next brand took its place');
-  assert.match(await text('[data-wpfold="passed"] summary'), /Passed — back by themselves \(2\)/);
+  assert.match(await text('[data-wpfold="passed"] summary'), /Dropped — back by themselves \(2\)/);
   await page.click('[data-wpfold="passed"] summary');
   assert.match(await text('[data-wpfold="passed"]'), /Old Pass Co[\s\S]*back Nov 2[\s\S]*Brand 8[\s\S]*back Nov 13[\s\S]*Bring back now/);
   n = count('passBrandToday');
@@ -564,23 +565,26 @@ async function main() {
   await settle();
   assert.ok(await has(rowOf('r8')), 'brought back: on the list again');
   assert.equal(await page.$eval('[data-wpfold="passed"]', (el) => el.open), true, 'the fold stays open through the refresh');
-  // From the day: it asks first, and comes off the day.
+  // From the day: Drop in the Move… menu is one click, and comes off the day,
+  // leaving a dashed "Dropped · Undo" there.
   n = count('passBrandToday');
+  const asked = dialogs.length;
   await page.selectOption(rail('c1') + ' [data-wpmv]', 'pass');
   assert.deepEqual((await waitFor('passBrandToday', n)).args, { brandId: 'c1' });
-  assert.match(dialogs[dialogs.length - 1], /Pass Celsius for a month\?[\s\S]*comes off Tue Oct 20/);
+  assert.equal(dialogs.length, asked, 'no question first');
   await settle();
   assert.ok(!(await has(rail('c1'))), 'off the day');
-  console.log('✓ 4 Pass: one click, a month, Undo on the row; the Passed fold brings one back; on a day it asks first');
+  assert.match(await text('#wp-rail'), /Celsius\s*Dropped for a month — back Nov 13\s*Undo/);
+  console.log('✓ 4 Drop: one click, a month, Undo on the row; the Dropped fold brings one back; off a day too, with Undo there');
 
   // 5. Remove for good ----------------------------------------------------------
   await page.click(rowOf('r9') + ' [data-wpmenu]');
   assert.match(await text(rowOf('r9')), /Never show it here again\?\s*Remove for good\s*Cancel/);
   await page.click(rowOf('r9') + ' [data-wpmenu=""]');
-  assert.match(await text(rowOf('r9')), /\+ Tue 20\s*Pass/, 'Cancel');
+  assert.match(await text(rowOf('r9')), /\+ Tue 20\s*Drop/, 'Cancel');
   await page.click(rowOf('r9') + ' [data-wpmenu]');
   await page.keyboard.press('Escape');
-  assert.match(await text(rowOf('r9')), /\+ Tue 20\s*Pass/, 'Esc');
+  assert.match(await text(rowOf('r9')), /\+ Tue 20\s*Drop/, 'Esc');
   await page.click(rowOf('r9') + ' [data-wpmenu]');
   n = count('weekBankRemove');
   await page.click(rowOf('r9') + ' [data-wprm]');
@@ -663,7 +667,7 @@ async function main() {
   assert.match(await text('#wp-filters'), new RegExp(names.energy + '[\\s\\S]*4 brands that can go out, best Brand Fit first · 2 set aside[\\s\\S]*Outreach[\\s\\S]*× Every category'));
   assert.match(await text(rowOf('k1')), /^1\s*Kin One\s*70[\s\S]*3 people\s*\+ Tue 20\s*Save to list/);
   assert.match(await text(rowOf('k3')), /Kin Giant[\s\S]*A giant \(household name\)[\s\S]*Anyway → Tue 20\s*Save anyway/);
-  assert.match(await text(rowOf('r13')), /Brand 13[\s\S]*\+ Tue 20\s*Pass/, 'a brand on the list shows its list row');
+  assert.match(await text(rowOf('r13')), /Brand 13[\s\S]*\+ Tue 20\s*Drop/, 'a brand on the list shows its list row');
   n = count('planAddBrands');
   const a0 = count('weekBankAdd');
   await page.click(rowOf('k1') + ' [data-wpaddday]');
@@ -698,7 +702,7 @@ async function main() {
   assert.equal(await liveRows(), 25, '25 at a time');
   assert.match(await text('[data-wpagmore]'), /Show 5 more \(5 left\)/);
   await page.waitForFunction(() => /Outreached Oct 5/.test(document.querySelector('#wp-list [data-wpid="ag1"]').textContent));
-  assert.match(await text(rowOf('ag1')), new RegExp('Liquid Again\\s*Outreached Oct 5\\s*' + names.energy + '\\s*72\\s*Mon Oct 5 · 9 days ago\\s*due by Mon Oct 19\\s*3 invites · no answer yet\\s*Dana Lee — Head of Partnerships\\s*Sam Roe — Events Lead\\s*\\+ Tue 20\\s*Pass'));
+  assert.match(await text(rowOf('ag1')), new RegExp('Liquid Again\\s*Outreached Oct 5\\s*' + names.energy + '\\s*72\\s*Mon Oct 5 · 9 days ago\\s*due by Mon Oct 19\\s*3 invites · no answer yet\\s*Dana Lee — Head of Partnerships\\s*Sam Roe — Events Lead\\s*\\+ Tue 20\\s*Drop'));
   const agCols = await page.evaluate(() => {
     var xs = (sel) => [].slice.call(document.querySelector(sel).children).map((c) => Math.round(c.getBoundingClientRect().left));
     return { head: xs('#wp-list .wp-head'), row: xs('#wp-list [data-wpid="ag1"]') };
@@ -716,17 +720,17 @@ async function main() {
   await page.click(rowOf('ag1') + ' [data-wpoff]');
   assert.deepEqual((await waitFor('planRemoveBrand', n)).args, { date: TUE, brandId: 'ag1' });
   await settle();
-  assert.match(await text(rowOf('ag1')), /\+ Tue 20\s*Pass/, 'Take off: waiting again');
+  assert.match(await text(rowOf('ag1')), /\+ Tue 20\s*Drop/, 'Take off: waiting again');
   n = count('passBrandToday');
   await page.click(rowOf('ag3') + ' [data-wppass]');
   assert.deepEqual((await waitFor('passBrandToday', n)).args, { brandId: 'ag3' });
   await settle();
-  assert.match(await text(rowOf('ag3')), /Again ag3\s*Passed for a month — back Nov 13\s*Undo/);
+  assert.match(await text(rowOf('ag3')), /Again ag3\s*Dropped for a month — back Nov 13\s*Undo/);
   n = count('passBrandToday');
   await page.click(rowOf('ag3') + ' [data-wpundo1]');
   assert.deepEqual((await waitFor('passBrandToday', n)).args, { brandId: 'ag3', on: false });
   await settle();
-  assert.match(await text(rowOf('ag3')), /\+ Tue 20\s*Pass/);
+  assert.match(await text(rowOf('ag3')), /\+ Tue 20\s*Drop/);
   await page.click('[data-wpagmore]');
   assert.equal(await liveRows(), 30, 'Show more');
   console.log('✓ 8 reach out again: its own table, + day = reachAgain, Take off, Pass with Undo, Show more');
@@ -739,7 +743,7 @@ async function main() {
   assert.match(await text('#wp-filters'), /Results for “prime”[\s\S]*× Back to the list/);
   assert.match(await text(rowOf('pr')), /Prime Hydration[\s\S]*A giant \(household name\)[\s\S]*Anyway → Tue 20\s*Save anyway/);
   assert.match(await text(rowOf('pm')), /Primal Kitchen\s*61[\s\S]*3 people\s*\+ Tue 20\s*Save to list/);
-  assert.match(await text(rowOf('r2')), /^2\s*Ghost\s*yours[\s\S]*\+ Tue 20\s*Pass/, 'a brand on the list shows its list row, with its place');
+  assert.match(await text(rowOf('r2')), /^2\s*Ghost\s*yours[\s\S]*\+ Tue 20\s*Drop/, 'a brand on the list shows its list row, with its place');
   assert.match(await text(rowOf('ag1')), /Liquid Again[\s\S]*Reached before — 2 people never contacted would go[\s\S]*2 people\s*\+ Tue 20/);
   const before = { add: count('weekBankAdd'), plan: count('planAddBrands') };
   await page.press('#wp-q', 'Enter');
@@ -954,6 +958,43 @@ async function main() {
   assert.deepEqual(last('undoSkipWeek').args, { week: '2026-10-26', confirm: true });
   await shot('14-board');
   console.log('✓ 14 the week board: weeks, a day gone by, drag between days and from the list, − a day, + a day, a day back, a week off and back');
+
+  // 15. Drop on a day, and the queue pool's score filter (Leo, Dec 20 2026) --------
+  PASSED.delete('r5'); ON.r5 = TUE;
+  await page.evaluate(() => { WP.week = '2026-10-19'; WP.day = ''; return loadWeekPlan(); });
+  await page.waitForSelector('[data-wpdrop="' + TUE + '"] [data-wpdrag="r5"] [data-wppass]');
+  assert.match(await text('[data-wpdrop="' + TUE + '"] [data-wpdrag="r5"]'), /Brand 5[\s\S]*Drop\s*×/, 'each brand on a day: Drop and ×');
+  n = count('passBrandToday');
+  const asked15 = dialogs.length;
+  await page.click('[data-wpdrop="' + TUE + '"] [data-wpdrag="r5"] [data-wppass]');
+  assert.deepEqual((await waitFor('passBrandToday', n)).args, { brandId: 'r5' }, 'Drop = a month off (passBrandToday)');
+  assert.equal(dialogs.length, asked15, 'one click, no question');
+  await settle();
+  assert.ok(!(await has('[data-wpdrag="r5"]')), 'off the day');
+  assert.match(await text('[data-wpdrop="' + TUE + '"]'), /Brand 5\s*dropped\s*Undo/, 'a dashed line with Undo stays on the day');
+  n = count('passBrandToday');
+  const adds15 = count('planAddBrands');
+  await page.click('[data-wpdrop="' + TUE + '"] [data-wpundrop="r5"]');
+  assert.deepEqual((await waitFor('passBrandToday', n)).args, { brandId: 'r5', on: false }, 'Undo lifts the Drop');
+  assert.deepEqual((await waitFor('planAddBrands', adds15)).args, { date: TUE, brandIds: ['r5'] }, '…and puts it back on the day');
+  await settle();
+  assert.ok(await has('[data-wpdrop="' + TUE + '"] [data-wpdrag="r5"]'), 'back on Tuesday');
+  // The pool: 75+ = every waiting brand at that score, not just the next N.
+  n = count('weekBank');
+  await page.click('#wp-filters [data-wpminfit="75"]');
+  assert.deepEqual((await waitFor('weekBank', n)).args, { minFit: 75 }, 'asks the server for 75+');
+  await page.waitForFunction(() => /Brand Fit of 75\+/.test(document.getElementById('wp-filters').textContent));
+  const fits = await page.$$eval('#wp-list .wp-row:not(.wp-head):not(.ghost) .wp-fitbox', (els) => els.map((e) => Number(e.textContent)));
+  assert.ok(fits.length > 0 && fits.every((f) => f >= 75), 'only 75+ in the pool: ' + fits.join(','));
+  assert.equal(await page.getAttribute('#wp-filters [data-wpminfit="75"]', 'aria-pressed'), 'true');
+  assert.ok(!(await has('#wp-filters [data-wpsize]')), 'no "Show the next" while a score is picked');
+  assert.equal(await page.evaluate(() => localStorage.getItem('sb.wpMinFit')), '75', 'remembered');
+  n = count('weekBank');
+  await page.click('#wp-filters [data-wpminfit="0"]');
+  assert.deepEqual((await waitFor('weekBank', n)).args, {}, 'Any score: the next N again');
+  await page.waitForSelector('#wp-filters [data-wpsize]');
+  await shot('15-drop-pool');
+  console.log('✓ 15 Drop on a day (one click, Undo on the day) and the queue pool filtered by score');
 
   assert.deepEqual(errors, [], 'no page errors: ' + errors.join(' | '));
   await browser.close();

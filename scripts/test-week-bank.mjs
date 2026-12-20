@@ -63,6 +63,13 @@ is('clean drops a dupe hand row and a removed hand id', W.cleanBank({ size: 50, 
   const re = W.addToBank(st, ['h', 'h'], 'now')
   is('adding again clears the taken-off mark, once', [re.added, 'h' in re.state.removed], [['h'], false])
   is('more hand adds than the number: just those', W.composeBank(cands, { size: 1, hand: [{ id: 'b', at: 'x' }, { id: 'c', at: 'x' }], removed: {} }).list.map(x => x.id), ['b', 'c'])
+  // The queue pool's score filter (Leo, Dec 20 2026: "brands over 75 rated").
+  is('75+: every waiting brand at 75 or higher, past the number', W.composeBank(cands, { size: 1, hand: [], removed: {} }, { minFit: 75 }).list.map(x => x.id), ['a', 'b'])
+  is('…nothing left behind it', W.composeBank(cands, { size: 1, hand: [], removed: {} }, { minFit: 75 }).autoLeft, 0)
+  is('…a hand add under the score is out of the view', W.composeBank(cands, { size: 3, hand: [{ id: 'h', at: 'x' }], removed: {} }, { minFit: 75 }).list.map(x => x.id), ['a', 'b'])
+  is('…one taken off stays off', W.composeBank(cands, { size: 3, hand: [], removed: { a: 'x' } }, { minFit: 50 }).list.map(x => x.id), ['b', 'c', 'd', 'e'])
+  is('…0 = no filter', W.composeBank(cands, { size: 2, hand: [], removed: {} }, { minFit: 0 }).list.map(x => x.id), ['a', 'b'])
+  is('poolMinFit cleans', [W.poolMinFit('75'), W.poolMinFit(-3), W.poolMinFit('x'), W.poolMinFit(999)], [75, 0, 0, 200])
   is('a tie: ready first, then the name', W.composeBank([cand('z', 50, true, true), cand('y', 50, true, false), cand('x', 50, true, true)], { size: 10, hand: [], removed: {} }).list.map(x => x.id), ['x', 'z', 'y'])
   // The NEXT brands (Leo, Nov 19 2026: "it brings up the same brands over
   // and over again … the next 100 ranked brands"): a brand already dealt

@@ -1087,6 +1087,17 @@
   .wpb-cg{font-size:12px;color:var(--ink-3);white-space:nowrap}
   .wpb-x{font:inherit;font-size:14px;line-height:1;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--ink-3);cursor:pointer;flex:none}
   .wpb-x:hover{color:var(--ink-1);background:rgba(255,255,255,.06)}
+  .wpb-drop{font:inherit;font-size:11.5px;font-weight:600;line-height:1;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--ink-3);cursor:pointer;flex:none}
+  .wpb-drop:hover{color:#ffb4a8;border-color:rgba(255,120,100,.5)}
+  .wpb-chip.dropped .wp-btn,.wp-ri.dropped .wp-btn{margin-left:auto}
+  .wp-ri.dropped{opacity:.8;border-style:dashed}
+  .wp-btn.sm{padding:3px 8px;font-size:12px}
+  .wp-pool-h{gap:10px;flex-wrap:wrap}
+  .wp-pool-t{font-size:16px;color:var(--ink-1)}
+  .wp-fits{display:inline-flex;gap:4px;flex-wrap:wrap}
+  .wp-fit{font:inherit;font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--ink-2);cursor:pointer}
+  .wp-fit:hover{color:var(--ink-1)}
+  .wp-fit.on{background:var(--accent,#6b5cff);border-color:transparent;color:#fff}
   .wpb-empty{font-size:13px;color:var(--ink-3);text-align:center;padding:14px 4px;border:1px dashed var(--border);border-radius:8px}
   .wpb-state{font-size:13px;font-weight:700;color:var(--ink-2)}
   .wpb-sub{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3);margin-top:6px}
@@ -3299,7 +3310,7 @@
     <section class="view page wide" id="weekplan">
       <div class="eyebrow">Outreach</div>
       <div class="wp-top"><h1>Week plan</h1><div id="wp-fill"></div></div>
-      <div class="sub">Plan four weeks ahead. Pick a day, then press <b>+</b> on a brand, or drag it onto a day. <b>Pass</b> takes it off outreach for a month.</div>
+      <div class="sub">Plan four weeks ahead. Pick a day, then press <b>+</b> on a brand in the queue pool, or drag it onto a day. On a day, <b>×</b> sends a brand back to the pool and <b>Drop</b> takes it off outreach for a month.</div>
       <div id="wp-days"></div>
       <div id="wp-pv" hidden></div>
       <div class="wp-box"><div class="wp-cols">
@@ -27557,6 +27568,9 @@ var WP = {
   // one did.
   pv: null, pvBusy: false, applying: false, done: null,
   againShown: 25,
+  // Brands dropped off a day a moment ago: id -> { day, name, at } — a
+  // dashed "Dropped · Undo" stays on that day for a while.
+  dropped: {},
   // The table shows the list, search results or one category's ranking.
   q: '', qSeq: 0, rows: [], hl: 0, qFor: '',
   cat: '', catData: null, catSeq: 0, catAll: false,
@@ -27591,6 +27605,33 @@ var WP_HELD = null;
 function wpReadyToggle() {
   return '<label class="sd-dim wp-holds" title="Brands with enough people on file to go out whole first; the ones that need people in their own group">' +
     '<input type="checkbox" data-wpready="1"' + (WP_READY ? ' checked' : '') + '> Ready to go first</label>';
+}
+
+// The queue pool's score filter (Leo, Dec 20 2026: "a queue pool which i
+// should be able to filter to have like brands over 75 rated on to add to
+// each day"): 0 = the next N by Brand Fit; 50 / 65 / 75 / 90 = every
+// waiting brand at that score or higher (weekBank minFit). Per browser.
+var WP_FITS = [0, 50, 65, 75, 90];
+var WP_MINFIT = 0;
+try { WP_MINFIT = Math.max(0, Math.round(Number(localStorage.getItem('sb.wpMinFit')) || 0)); } catch (e) {}
+function wpArgs() { return WP_MINFIT ? { minFit: WP_MINFIT } : {}; }
+function wpFitChips() {
+  return '<span class="wp-fits" role="group" aria-label="Brand Fit score">' + WP_FITS.map(function (n) {
+    var on = WP_MINFIT === n;
+    return '<button class="wp-fit' + (on ? ' on' : '') + '" data-wpminfit="' + n + '" aria-pressed="' + on + '" title="' +
+      (n ? 'Every waiting brand with a Brand Fit of ' + n + ' or more' : 'The next brands by Brand Fit, whatever their score') + '">' + (n ? n + '+' : 'Any score') + '</button>';
+  }).join('') + '</span>';
+}
+function wpSetMinFit(n) {
+  if (n === WP_MINFIT) return;
+  WP_MINFIT = n;
+  WP_HELD = null;
+  try { localStorage.setItem('sb.wpMinFit', String(n)); } catch (e) {}
+  WP.gone = {};
+  if (WP.data) WP.data.bank.rows = [];
+  document.getElementById('wp-list').innerHTML = '<div class="sd-empty">Loading…</div>';
+  WP.seq += 1;
+  wpRead();
 }
 
 function wpDays() { return (WP.data && WP.data.days) || []; }
@@ -27635,7 +27676,7 @@ function loadWeekPlan() {
   WP.gone = {};
   WP.menu = '';
   var mine = ++WP.seq;
-  return api('weekBank', {}).then(function (d) {
+  return api('weekBank', wpArgs()).then(function (d) {
     if (mine !== WP.seq || !turn()) return;
     WP.data = d;
     if (WP.pv && !wpDays().some(function (x) { return x.week === WP.pv.week; })) WP.pv = null;
@@ -27653,8 +27694,9 @@ function wpRead() {
   if (WP.writes > 0) { WP.needRead = true; return Promise.resolve(); }
   WP.needRead = false;
   var mine = ++WP.seq, at = WP.wseq;
-  return api('weekBank', {}).then(function (d) {
-    if (mine !== WP.seq) return;
+  var min = WP_MINFIT;
+  return api('weekBank', wpArgs()).then(function (d) {
+    if (mine !== WP.seq || min !== WP_MINFIT) return;
     if (at !== WP.wseq || WP.writes > 0) { WP.needRead = true; return; }
     WP.data = d;
     wpRenderAll();
@@ -27841,7 +27883,7 @@ function wpRenderDays() {
       '<button class="wp-x" data-wpwk="1"' + (at >= weeks.length - 1 ? ' disabled' : '') + ' aria-label="The week after" title="The week after">›</button>' +
       '<span class="sd-sp"></span>' + act + '</div>' +
     '<div class="wpb-grid" style="grid-template-columns:repeat(' + w.days.length + ',minmax(172px,1fr))">' + cols + '</div>' +
-    '<div class="wpb-hint sd-dim">Drag a brand to another day, or a brand from the list onto a day. Click a day to add brands to it with <b>+</b>.</div>' +
+    '<div class="wpb-hint sd-dim">Drag a brand to another day, or a brand from the queue pool onto a day. Click a day to add brands to it with <b>+</b>.</div>' +
   '</div>';
 }
 
@@ -27875,9 +27917,10 @@ function wpBoardCol(b, pvDays) {
     return '<div class="wpb-chip' + cls + (busy ? ' busy' : '') + '"' + (drag ? ' draggable="true" data-wpdrag="' + esc(p.id) + '" data-wpfrom="' + esc(b.date) + '"' : '') + ' data-wpn="' + esc(p.name) + '"' +
       ' title="' + esc(p.name + (p.state === 'going' && !p.waits ? ' · ' + sdPlural(p.going || 0, 'person', 'people') : p.reasonText ? ' · ' + p.reasonText : p.waits ? ' · past the day’s ' + cap : '')) + (drag ? ' — drag to another day' : '') + '">' +
       '<a href="#" class="wpb-cn" data-wpopen="' + esc(p.id) + '">' + esc(p.name) + '</a><span class="wpb-cg">' + esc(note) + '</span>' +
-      (p.state === 'sent' ? '' : '<button class="wpb-x" data-wpoff="' + esc(p.id) + '" data-wpday="' + esc(b.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') + ' aria-label="Take ' + esc(p.name) + ' off ' + esc(name) + '" title="Take it off ' + esc(name) + ' — back on the list">×</button>') +
+      (p.state === 'sent' ? '' : '<button class="wpb-drop" data-wppass="' + esc(p.id) + '" data-wpday="' + esc(b.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') + ' aria-label="Drop ' + esc(p.name) + ' for ' + PASS_WORD + '" title="Drop — off ' + esc(name) + ' and off outreach for ' + PASS_WORD + ', then it comes back by itself">Drop</button>' +
+        '<button class="wpb-x" data-wpoff="' + esc(p.id) + '" data-wpday="' + esc(b.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') + ' aria-label="Take ' + esc(p.name) + ' off ' + esc(name) + '" title="Take it off ' + esc(name) + ' — back to the queue pool">×</button>') +
     '</div>';
-  }).join('') + adds.map(function (a) {
+  }).join('') + wpDroppedHtml(b.date, 'chip') + adds.map(function (a) {
     return '<div class="wpb-chip new"><span class="wpb-cn">' + esc(a.name) + '</span><span class="wpb-cg">+' + a.going + '</span></div>';
   }).join('');
   var auto = !d.list && d.auto ? '<div class="wpb-auto sd-dim">+ ' + wpBrandWord(d.auto) + ' Best fit adds by itself</div>' : '';
@@ -28103,7 +28146,29 @@ function wpAddBtn(attr, id, name, busy, opts) {
 }
 function wpPassBtn(id, name, day, busy) {
   return '<button class="wp-btn wp-pass" data-wppass="' + esc(id) + '" data-wpn="' + esc(name) + '" data-wpday="' + esc(day || '') + '"' + (busy ? ' disabled' : '') +
-    ' title="Not now — off ' + (day ? esc(sdDayName(day)) + ' and ' : '') + 'outreach for ' + PASS_WORD + ', then it comes back by itself">Pass</button>';
+    ' title="Drop — off ' + (day ? esc(sdDayName(day)) + ' and ' : '') + 'outreach for ' + PASS_WORD + ', then it comes back by itself">Drop</button>';
+}
+// A brand dropped off a day a moment ago: a dashed line on that day with
+// Undo (the Drop lifted, back on the day), gone after 20 s.
+var WP_DROP_KEEP = 20000;
+function wpDroppedHtml(date, how) {
+  var now = Date.now();
+  return Object.keys(WP.dropped).filter(function (id) {
+    var x = WP.dropped[id];
+    return x.day === date && now - x.at < WP_DROP_KEEP;
+  }).map(function (id) {
+    var x = WP.dropped[id];
+    var undo = '<button class="wp-btn sm" data-wpundrop="' + esc(id) + '" data-wpn="' + esc(x.name) + '"' + (WP.pending[id] ? ' disabled' : '') + '>Undo</button>';
+    return how === 'chip'
+      ? '<div class="wpb-chip missed dropped"><span class="wpb-cn">' + esc(x.name) + '</span><span class="wpb-cg">dropped</span>' + undo + '</div>'
+      : '<div class="wp-ri dropped"><div class="wp-ri-h"><span class="wp-name">' + esc(x.name) + '</span><span class="sd-dim">Dropped for ' + PASS_WORD + (x.back ? ' — back ' + esc(x.back) : '') + '</span>' + undo + '</div></div>';
+  }).join('');
+}
+function wpUndrop(id, name) {
+  var x = WP.dropped[id];
+  if (!x) return;
+  delete WP.dropped[id];
+  return wpUnpass(id, name, { day: x.day });
 }
 function wpGoes(n, people) {
   if (!n) return '<span class="sd-dim">—</span>';
@@ -28122,7 +28187,7 @@ function wpHead(cols) {
 function wpGhostRow(r, cols) {
   var g = r.ghost;
   var msg = g.kind === 'day' ? 'On ' + esc(sdDayName(g.day)) + ' ✓'
-    : g.kind === 'pass' ? 'Passed for ' + PASS_WORD + (g.back ? ' — back ' + esc(g.back) : '')
+    : g.kind === 'pass' ? 'Dropped for ' + PASS_WORD + (g.back ? ' — back ' + esc(g.back) : '')
     : 'Taken off this list';
   return '<div class="wp-row ghost' + (cols === 'ag' ? ' ag' : '') + (g.kind === 'day' ? ' placed' : '') + '" data-wpid="' + esc(r.id) + '">' +
     (cols === 'ag' ? '' : '<span class="wp-c-n">' + (g.kind === 'day' ? '✓' : '–') + '</span>') +
@@ -28254,7 +28319,7 @@ function wpFoldsHtml() {
       ' title="Take it off your list' + (r.where === 'day' ? ' and off ' + esc(sdDayName(r.day)) : '') + '">Remove</button>');
   }).join(''));
   var passed = b.passed || [];
-  html += wpFold('passed', 'Passed — back by themselves', passed.length, passed.map(function (x) {
+  html += wpFold('passed', 'Dropped — back by themselves', passed.length, passed.map(function (x) {
     var back = passBackOn({ passedUntil: x.until });
     return wpMini(x.name, x.id, esc(x.category ? sdCatName(x.category) : '') + (back ? ' · back ' + esc(back) : ''),
       '<button class="btn-ghost sd-sm" data-wpunpass="' + esc(x.id) + '" data-wpn="' + esc(x.name) + '"' + (WP.pending[x.id] ? ' disabled' : '') + '>Bring back now</button>');
@@ -28317,14 +28382,18 @@ function wpRenderList() {
   var b = WP.data.bank;
   var mine = live.filter(function (r) { return r.how === 'hand'; }).length;
   var readyN = live.filter(wpIsReady).length;
-  bar.innerHTML = '<div class="wp-h-row"><span class="sd-dim">' +
-      (live.length ? 'The next <b>' + live.length + '</b> ' + (live.length === 1 ? 'brand' : 'brands') + ' by Brand Fit, never reached out to' +
-        ' · <b>' + readyN + '</b> ready to go' : 'Nothing is waiting') +
+  var min = b.minFit || 0;
+  bar.innerHTML = '<div class="wp-h-row wp-pool-h"><b class="wp-pool-t">Queue pool</b>' + wpFitChips() + '<span class="sd-sp"></span>' + wpReadyToggle() + (min ? '' : wpSizeSelect()) + '</div>' +
+    '<div class="wp-h-row"><span class="sd-dim">' +
+      (live.length ? (min
+          ? '<b>' + live.length + '</b> ' + (live.length === 1 ? 'brand' : 'brands') + ' with a Brand Fit of ' + min + '+ waiting, never reached out to'
+          : 'The next <b>' + live.length + '</b> ' + (live.length === 1 ? 'brand' : 'brands') + ' by Brand Fit, never reached out to') +
+        ' · <b>' + readyN + '</b> ready to go' : min ? 'No brand at ' + min + '+ is waiting for a day' : 'Nothing is waiting') +
       (mine ? ' · ' + mine + ' added by you' : '') +
-      (b.autoLeft ? ' · ' + b.autoLeft + ' more behind them' : '') + '</span><span class="sd-sp"></span>' + wpReadyToggle() + wpSizeSelect() + '</div>';
+      (b.autoLeft ? ' · ' + b.autoLeft + ' more behind them' : '') + '</span></div>';
   var html;
   if (!rows.length) {
-    html = '<div class="sd-empty">Nothing is waiting for a day. Search above to add a brand.</div>';
+    html = '<div class="sd-empty">' + (min ? 'No brand with a Brand Fit of ' + min + ' or more is waiting. Pick a lower score, or search above.' : 'Nothing is waiting for a day. Search above to add a brand.') + '</div>';
   } else if (WP.view === 'cat') {
     // The same brands, a heading per category; the # is its place overall.
     var n = 0, place = {}, groups = {};
@@ -28396,17 +28465,19 @@ function wpRenderRail() {
     else if (p.state === 'going') line = '<b class="warn">Waits</b> · past the day’s ' + cap + (p.waits && p.waits !== 'later' ? ', goes ' + esc(sdDayName(p.waits)) : '');
     else if (p.state === 'sent') line = 'Invited already';
     else line = '<b class="bad">Won’t go out</b> · ' + esc(p.reasonText || 'Nobody to invite.');
-    var mv = p.state === 'sent' ? '' : '<select class="inp wp-mv" data-wpmv="' + esc(p.id) + '" data-wpfrom="' + esc(d.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') + ' aria-label="Move or pass ' + esc(p.name) + '">' +
+    var mv = p.state === 'sent' ? '' : '<select class="inp wp-mv" data-wpmv="' + esc(p.id) + '" data-wpfrom="' + esc(d.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') + ' aria-label="Move or drop ' + esc(p.name) + '">' +
       '<option value="">Move…</option>' + others.map(function (x) { return '<option value="' + esc(x.date) + '">→ ' + esc(sdDayName(x.date)) + '</option>'; }).join('') +
-      '<option value="pass">Pass for ' + PASS_WORD + '</option></select>';
+      '<option value="pass">Drop for ' + PASS_WORD + '</option></select>';
     return '<div class="wp-ri' + (busy ? ' busy' : '') + (p.state === 'blocked' ? ' blocked' : '') + '" data-wprid="' + esc(p.id) + '">' +
       '<div class="wp-ri-h"><a href="#" class="wp-name" data-wpopen="' + esc(p.id) + '" title="' + esc(p.name) + '">' + esc(p.name) + '</a>' +
         (p.fit != null ? '<span class="wp-fitbox sm" title="Brand Fit">' + p.fit + '</span>' : '') +
-        (p.state === 'sent' ? '' : '<button class="wp-x" data-wpoff="' + esc(p.id) + '" data-wpday="' + esc(d.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') +
-          ' title="Take it off ' + esc(sdDayName(d.date)) + ' — back on the list" aria-label="Take ' + esc(p.name) + ' off ' + esc(sdDayName(d.date)) + '">×</button>') + '</div>' +
+        (p.state === 'sent' ? '' : '<button class="wp-btn wp-pass sm" data-wppass="' + esc(p.id) + '" data-wpday="' + esc(d.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') +
+          ' title="Drop — off ' + esc(sdDayName(d.date)) + ' and off outreach for ' + PASS_WORD + '">Drop</button>' +
+          '<button class="wp-x" data-wpoff="' + esc(p.id) + '" data-wpday="' + esc(d.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') +
+          ' title="Take it off ' + esc(sdDayName(d.date)) + ' — back to the queue pool" aria-label="Take ' + esc(p.name) + ' off ' + esc(sdDayName(d.date)) + '">×</button>') + '</div>' +
       '<div class="wp-ri-m"><span class="wp-ri-l">' + line + (ag[p.id] ? ' <span class="sd-tag again" title="Reached before — these are its decision makers nobody has contacted">again</span>' : '') + '</span>' + mv + '</div>' +
     '</div>';
-  }).join('');
+  }).join('') + wpDroppedHtml(d.date, 'rail');
   var status = people > cap ? '<span class="sd-st bad">Over by ' + (people - cap) + '</span>'
     : open === 0 ? '<span class="sd-st good">Full ✓</span>' : '<span class="sd-st">' + open + ' open</span>';
   var foot = d.list
@@ -28719,20 +28790,22 @@ function wpRemove(id, name) {
   });
 }
 
-// Pass (Leo, Nov 16 2026: "if i dont want a brand can i pass them for a
-// month"): not now — off its day and off the list for a month, then back
-// by itself. passBrandToday, the site's one Pass. On a day already: it
-// asks, and comes off the day. The row keeps its place with Undo (back on
-// the list, and on the day it was on).
+// Drop (Leo, Dec 20 2026: "put a brand off outreach for a month which
+// should be called drop"; it was Pass, Nov 16 2026): not now — off its day
+// and off the pool for a month, then back by itself. passBrandToday, the
+// site's one Pass. One click: a row in the pool keeps its place with Undo;
+// a brand dropped off a day leaves a dashed "Dropped · Undo" there (back on
+// the pool and on the day it was on).
 function wpPass(id, name, day) {
   var r = wpById()[id];
   var a = wpAgainById()[id];
   day = day || (r && r.where === 'day' ? r.day : '') || (a && a.pinnedOn) || '';
-  if (day && !confirm('Pass ' + name + ' for ' + PASS_WORD + '?\n\nIt comes off ' + sdDayName(day) + ' and stays off outreach until then. Nobody is deleted.')) return;
+  var onDay = day && wpDays().some(function (d) { return d.date === day && (d.pinned || []).some(function (p) { return p.id === id; }); });
   return wpDo({
     ids: [id], fn: 'passBrandToday', args: { brandId: id },
     local: function () {
       var was = WP.gone[id];
+      if (onDay) { WP.dropped[id] = { day: day, name: name, at: Date.now() }; wpDropSoon(); }
       if (r && r.where === 'waiting' && WP.view !== 'again') wpGhost(id, r, 'bank', 'pass', { day: day });
       else if (a && WP.view === 'again') wpGhost(id, a, 'again', 'pass', { day: day });
       else if (was && was.kind === 'day') { was.kind = 'pass'; was.at = Date.now(); }
@@ -28740,12 +28813,24 @@ function wpPass(id, name, day) {
       if (a) WP.data.again.rows = wpAgain().filter(function (x) { return x.id !== id; });
       wpDays().forEach(function (d) { wpUnpin(d.date, id); });
     },
-    fail: function () { delete WP.gone[id]; },
+    fail: function () { delete WP.gone[id]; delete WP.dropped[id]; },
     done: function (res) {
-      if (WP.gone[id]) WP.gone[id].back = passBackOn(res);
-      return passToast(name, res);
+      var back = passBackOn(res);
+      if (WP.gone[id]) WP.gone[id].back = back;
+      if (WP.dropped[id]) WP.dropped[id].back = back;
+      return name + ' dropped — off outreach for ' + PASS_WORD + (back ? ', back ' + back : '');
     }
   });
+}
+// The dashed "Dropped · Undo" lines go once they're old.
+function wpDropSoon() {
+  clearTimeout(WP.dropT);
+  WP.dropT = setTimeout(function () {
+    var now = Date.now();
+    Object.keys(WP.dropped).forEach(function (id) { if (now - WP.dropped[id].at >= WP_DROP_KEEP) delete WP.dropped[id]; });
+    if (document.getElementById('weekplan') && WP.data) wpRenderAll();
+    if (Object.keys(WP.dropped).length) wpDropSoon();
+  }, WP_DROP_KEEP + 200);
 }
 // Undo of a Pass (or Bring back now): the Pass lifted, and back on the day
 // it was on.
@@ -28975,6 +29060,8 @@ function wpSetView(v) {
     if ((t = e.target.closest('[data-wpagain]'))) { wpAgainPlace(t.getAttribute('data-wpagain'), t.getAttribute('data-wpn'), t.getAttribute('data-wpto')); return; }
     if ((t = e.target.closest('[data-wpaddday]'))) { wpAddDay(t.getAttribute('data-wpaddday'), t.getAttribute('data-wpn'), t.getAttribute('data-wpto'), t.hasAttribute('data-wpgiant')); return; }
     if ((t = e.target.closest('[data-wpoff]'))) { wpOff(t.getAttribute('data-wpoff'), t.getAttribute('data-wpn'), t.getAttribute('data-wpday')); return; }
+    if ((t = e.target.closest('[data-wpminfit]'))) { wpSetMinFit(Number(t.getAttribute('data-wpminfit')) || 0); return; }
+    if ((t = e.target.closest('[data-wpundrop]'))) { wpUndrop(t.getAttribute('data-wpundrop'), t.getAttribute('data-wpn')); return; }
     if ((t = e.target.closest('[data-wppass]'))) { wpPass(t.getAttribute('data-wppass'), t.getAttribute('data-wpn'), t.getAttribute('data-wpday')); return; }
     if ((t = e.target.closest('[data-wpmenu]'))) { WP.menu = t.getAttribute('data-wpmenu'); wpRenderList(); rbPaint(sec); return; }
     if ((t = e.target.closest('[data-wprm]'))) { wpRemove(t.getAttribute('data-wprm'), t.getAttribute('data-wpn')); return; }
