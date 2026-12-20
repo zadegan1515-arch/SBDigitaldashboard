@@ -1168,6 +1168,32 @@ const GM_SHIM = `
     }
     ok('a live run in another tab is shown, not doubled');
 
+    // Ten tabs opened at #sb-fill at once (Dec 20 2026: ten runs started
+    // 0.4 s apart, each tab's check came before any of them had started).
+    // Another tab starting while this one fetches its list: shown, not doubled.
+    {
+      const before = sent.length;
+      const pg = await browser.newPage();
+      await pg.addInitScript(GM_SHIM + `
+        (function () {
+          var send = window.GM_xmlhttpRequest;
+          window.GM_xmlhttpRequest = function (o) {
+            if (/"action":"liList"/.test(o.data || '')) sessionStorage.setItem('__gm:sbLiFill', JSON.stringify({ id: 'other', owner: 'some-other-tab', items: [{ brandId: 'x', name: 'Other Brand' }], at: 0, results: [], added: 0, doneToday: 0, touchedAt: Date.now() }));
+            return send(o);
+          };
+        })();
+      ` + '\n' + SCRIPT);
+      await pg.goto('http://127.0.0.1:4622/feed/#sb-fill');
+      await pg.waitForFunction(() => /A run is going in another tab/.test(((document.getElementById('sbli-panel') || {}).innerText) || ''), null, { timeout: 20000 });
+      await pg.waitForTimeout(1500);
+      const mine = sent.slice(before);
+      assert.equal(mine.filter(b => b.action === 'liList').length, 1, 'it got its list');
+      assert.equal(mine.filter(b => b.action === 'liRun' && b.kind === 'start').length, 0, 'no second run started');
+      assert.equal(await pg.evaluate(() => JSON.parse(sessionStorage.getItem('__gm:sbLiFill')).id), 'other', "the other tab's run is left alone");
+      await pg.close();
+    }
+    ok('a run started in another tab while this one fetched its list is shown, not doubled');
+
     // 14. The dashboard names a newer version.
     {
       latestVersion = '99.0';

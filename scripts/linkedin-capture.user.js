@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SB Dashboard — LinkedIn People Capture
 // @namespace    sbagency.command-center
-// @version      1.48
+// @version      1.49
 // @description  Send brands' marketing and partnership people from LinkedIn to the SB Command Center — one People page at a time, or a slow run through every brand.
 // @match        https://www.linkedin.com/*
 // @match        https://linkedin.com/*
@@ -86,7 +86,7 @@
   // = @downloadURL: opening it brings up Tampermonkey's update page.
   var DOWNLOAD_URL = 'https://raw.githubusercontent.com/zadegan1515-arch/SBDigitaldashboard/main/scripts/linkedin-capture.user.js';
   var TOKEN_KEY = 'sbIngestToken';
-  var VERSION = '1.48';
+  var VERSION = '1.49';
   // Which card reader this is. The dashboard refuses LinkedIn calls from
   // older readers (the "• 3rd+" one read nobody as a buyer), so a stale
   // copy can't quietly rest brands for a month.
@@ -1802,8 +1802,17 @@
     runPost(Object.assign({ action: 'liRun', kind: kind, run: job.id, script: VERSION }, extra || {})).catch(function () {});
   }
 
+  // A live run another tab started since this panel opened (1.49; Dec 20
+  // 2026: ten tabs opened at #sb-fill together each checked before fetching
+  // their list, none had started yet, and ten runs started 0.4 s apart).
+  function otherLiveRun() {
+    var j = loadFill();
+    return !!j && !j.done && !ownsFill(j) && !staleFill(j);
+  }
+
   function startFill(items, focus, discover) {
     discover = discover || {};
+    if (otherLiveRun()) return openFillSetup();
     saveFill({
       id: 'f' + Date.now().toString(36), owner: tabId(), runner: PAGE_NONCE, focus: focus || '',
       items: items, at: 0, step: null, results: [], added: 0,
