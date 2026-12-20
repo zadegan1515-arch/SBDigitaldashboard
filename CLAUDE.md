@@ -645,6 +645,17 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   `sb.wpMinFit`; `wpArgs` → `weekBank({ minFit })`): with a score, **every waiting brand at that Brand Fit or higher** —
   not only the next `weekBankSize` (`composeBank(…, { minFit })`, `poolMinFit`, up to `POOL_MAX` 600; a hand add under the
   score is out of the view; "Show the next" is hidden). Tests: `test-week-bank.mjs`, `test-week-plan.js` (15), the e2e.
+- **Week plan → a day opened up** (Leo, Dec 20 2026: "expand on a day and then be able to see how many people are going
+  out per brand and more info on the brands so i should be able to expand and add"). **⤢** on a coming day's column
+  (`data-wpexpand`, `wpOpenDay`, `WP.open`) puts that day in the board's place (`wpRenderOpenDay`, `.wpx-` CSS): ← Back to
+  the week / Esc, ‹ › other days, n / cap, brands, open spots. A card per brand in the order it goes (`wpXBrand`): name,
+  score, tags, category · tier, sales / raised / LinkedIn size, website and LinkedIn, why it scores (the Brand Fit reasons
+  with points, top 4), "N people going" (or waits / won't go and why) and **everyone going** — name (opens the brand page at
+  them), title, LinkedIn ↗ or Find ↗ — with Move… / Drop / ×. Beside it **Add to <day>** = the queue pool (score chips, a
+  filter box that redraws only the list, 20 then Show more, + Add = wpPlace onto that day; nothing matches → Search every
+  brand). Data: `weekColumns` now names everyone going (`getOutreachPlan({ __full, __weeks })` — the days of this week and
+  next the Schedule has no column for come from `moreDays`) with each person's `contactId` / `linkedinUrl` (`findContact`),
+  and per brand `tier`, `label`, `liMembers`, `salesCents`, `fundingCents`, `why`. Tests: `test-week-plan.js` (16).
 - **The Reached tag** (Leo, Oct 18 2026: "all over the site for any brand that has been reached out to i want a tag that
   shows that"): `reachedBrands` = every brand reached out to by `isReached`'s rule (an invite ever — logged outside the
   queue or withdrawn since, an accept / reply, a hand or machine email) → { id: [first day, last day, stage r/a/i/e/w,

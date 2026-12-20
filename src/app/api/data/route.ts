@@ -3977,7 +3977,8 @@ async function skipWeekView(start: string) {
 // the day's 30 and LinkedIn's week (weekRooms). cur = getOutreachPlan's
 // answer (its days, its LinkedIn counts).
 function weekColumns(keys: string[], cur: any, marks: Record<string, ListDayMark>, brandById: Map<string, PlanBrand>) {
-  const curDay = new Map<string, any>(((cur?.days ?? []) as any[]).map(d => [d.date as string, d]))
+  // The Schedule's own days, then the ones it has no column for (__weeks).
+  const curDay = new Map<string, any>(([...(cur?.moreDays ?? []), ...(cur?.days ?? [])] as any[]).map(d => [d.date as string, d]))
   const counts = new Map<string, number>(
     Object.entries(cur?.linkedinWeek?.sentByDay ?? {}).map(([k, v]) => [k, Number(v) || 0] as [string, number]))
   for (const d of (cur?.days ?? []) as any[]) if (!keys.includes(d.date)) counts.set(d.date, Number(d.total) || 0)
@@ -3992,12 +3993,30 @@ function weekColumns(keys: string[], cur: any, marks: Record<string, ListDayMark
       date: k, label: dayLabel(k), list: !!marks[k],
       category: d?.category ?? BEST_FIT_DAY,
       keptPeople, bigs,
-      pinned: pinned.map(p => ({
-        id: p.id, name: p.name, category: p.category ?? null, state: p.state, going: Number(p.going) || 0,
-        waits: p.waits ?? null, reasonText: p.reasonText ?? null, people: (p.people ?? []).slice(0, 4),
-        linkedinUrl: p.linkedinUrl ?? null, website: p.website ?? null, carriedFrom: p.carriedFrom ?? null,
-        big: (() => { const b = brandById.get(p.id); return !!b && isBigBrand(b) })(),
-      })),
+      pinned: pinned.map(p => {
+        const b = brandById.get(p.id)
+        // Everyone going, each with their own link (found on the brand's
+        // contacts by name — never a guess), and the brand's facts for the
+        // day's expanded view (Leo, Dec 20 2026: "expand on a day and then
+        // be able to see how many people are going out per brand and more
+        // info on the brands").
+        const people = ((p.people ?? []) as PlanPerson[]).map(x => {
+          const c = b ? findContact(b.contacts, x) : null
+          return { name: x.name, title: x.title ?? null, contactId: c?.id ?? null, linkedinUrl: c?.linkedinUrl ?? null }
+        })
+        const fit = b ? planBrandFit(b) : null
+        return {
+          id: p.id, name: p.name, category: p.category ?? null, state: p.state, going: Number(p.going) || 0,
+          waits: p.waits ?? null, reasonText: p.reasonText ?? null, people,
+          linkedinUrl: p.linkedinUrl ?? null, website: p.website ?? null, carriedFrom: p.carriedFrom ?? null,
+          big: !!b && isBigBrand(b),
+          tier: b?.tier ?? null, label: b ? contactLabel(b, b.contacts) : null,
+          liMembers: b?.liMembers ?? null,
+          salesCents: b?.salesCents != null ? Number(b.salesCents) : null,
+          fundingCents: b?.fundingCents != null ? Number(b.fundingCents) : null,
+          why: fit ? fit.reasons.filter(r => r.good && r.points > 0).sort((x, y) => y.points - x.points).slice(0, 4).map(r => ({ text: r.text, points: r.points })) : [],
+        }
+      }),
       // A day not spread from the list: what Best fit adds by itself.
       auto: autoRows.length,
       autoPeople: autoRows.reduce((n: number, r: any) => n + (Number(r.going) || 0), 0),
@@ -12215,7 +12234,7 @@ const handlers: Record<string, Handler> = {
       loadAgainExtras(ctx.brands.filter(isReached).map(b => b.id)),
       weekBoard(today, ctx),
     ])
-    const cur: any = await (handlers.getOutreachPlan as Handler)({ __roster: ctx.brands })
+    const cur: any = await (handlers.getOutreachPlan as Handler)({ __roster: ctx.brands, __weeks: true, __full: true })
     const brandById = new Map(ctx.brands.map(b => [b.id, b]))
     const fitOf = (id: string) => { const b = brandById.get(id); return b ? planBrandFit(b).score : null }
     const days = weekColumns(keys, cur, marks, brandById).map(d => ({

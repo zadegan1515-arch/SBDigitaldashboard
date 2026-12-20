@@ -1087,6 +1087,56 @@
   .wpb-cg{font-size:12px;color:var(--ink-3);white-space:nowrap}
   .wpb-x{font:inherit;font-size:14px;line-height:1;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--ink-3);cursor:pointer;flex:none}
   .wpb-x:hover{color:var(--ink-1);background:rgba(255,255,255,.06)}
+  .wpb-open{font:inherit;font-size:14px;line-height:1;width:24px;height:24px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--ink-2);cursor:pointer;flex:none;margin-left:auto}
+  .wpb-open:hover{color:var(--ink-1);border-color:var(--accent-hi)}
+  .wpb-open + .wpb-out{margin-left:4px}
+  .wpx{border:1px solid var(--border);border-radius:14px;padding:16px 18px;background:rgba(255,255,255,.015);margin-bottom:14px}
+  .wpx-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .wpx-back{padding:6px 12px;font-size:13px}
+  .wpx-t{font-size:20px;font-weight:800;color:var(--ink-1)}
+  .wpx-num{font-size:14px;color:var(--ink-2)}
+  .wpx-h .sd-meter{flex:1 1 160px;max-width:260px}
+  .wpx-auto{margin:8px 0 0;font-size:13px}
+  .wpx-cols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:16px;margin-top:14px;align-items:start}
+  @media (max-width:1100px){.wpx-cols{grid-template-columns:1fr}}
+  .wpx-list{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .wpx-b{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--bg-2,rgba(255,255,255,.02))}
+  .wpx-b.busy{opacity:.55}
+  .wpx-b.blocked,.wpx-b.waits{border-style:dashed}
+  .wpx-bh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+  .wpx-n{font-size:12px;font-weight:700;color:var(--ink-3);min-width:18px}
+  .wpx-name{font-size:16px;font-weight:700;color:var(--ink-1);text-decoration:none}
+  .wpx-name:hover{color:var(--accent-hi)}
+  .wpx-acts{display:inline-flex;align-items:center;gap:6px}
+  .wpx-acts .wp-mv{font-size:12.5px;padding:4px 6px}
+  .wpx-acts .wp-x{width:28px;height:28px;font-size:15px}
+  .wpx-meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 0 26px;font-size:13px;color:var(--ink-2)}
+  .wpx-links{display:inline-flex;gap:10px}
+  .wpx-links a{color:var(--accent-hi);text-decoration:none}
+  .wpx-why{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 0 26px}
+  .wpx-chip{font-size:11.5px;padding:2px 8px;border-radius:999px;background:rgba(62,207,142,.1);color:#8fe0b8}
+  .wpx-go{margin:9px 0 0 26px;font-size:13.5px;color:var(--ink-2)}
+  .wpx-go .warn{color:#f5b86a}.wpx-go .bad{color:#ff9a8a}
+  .wpx-people{margin:6px 0 0 26px;border-top:1px solid var(--border-soft);}
+  .wpx-p{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid var(--border-soft)}
+  .wpx-pn{font-size:14px;font-weight:600;color:var(--ink-1)}
+  .wpx-pn[data-wpfocus]{cursor:pointer}
+  .wpx-pn[data-wpfocus]:hover{color:var(--accent-hi)}
+  .wpx-pt{font-size:13px;color:var(--ink-2);flex:1;min-width:0}
+  .wpx-pt.none{color:var(--ink-3)}
+  .wpx-pl{font-size:12.5px;color:var(--accent-hi);text-decoration:none;white-space:nowrap}
+  .wpx-pl.dim{color:var(--ink-3)}
+  .wpx-add{border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:9px;position:sticky;top:calc(var(--head-h,0px) + 10px);max-height:calc(100vh - var(--head-h,0px) - 30px);overflow:auto}
+  .wpx-addh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .wpx-addh b{font-size:15px;color:var(--ink-1)}
+  #wpx-q{width:100%;font-size:14px;padding:8px 11px}
+  .wpx-r{border-top:1px solid var(--border-soft);padding:8px 2px}
+  .wpx-r.busy{opacity:.55}
+  .wpx-rh{display:flex;align-items:center;gap:8px}
+  .wpx-rn{font-weight:600;color:var(--ink-1);text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wpx-rn:hover{color:var(--accent-hi)}
+  .wpx-rm{font-size:12.5px;color:var(--ink-2);margin-top:3px}
+  .wpx-rp{font-size:12px;color:var(--ink-3);margin-top:3px;line-height:1.45}
   .wpb-drop{font:inherit;font-size:11.5px;font-weight:600;line-height:1;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--ink-3);cursor:pointer;flex:none}
   .wpb-drop:hover{color:#ffb4a8;border-color:rgba(255,120,100,.5)}
   .wpb-chip.dropped .wp-btn,.wp-ri.dropped .wp-btn{margin-left:auto}
@@ -27571,6 +27621,9 @@ var WP = {
   // Brands dropped off a day a moment ago: id -> { day, name, at } — a
   // dashed "Dropped · Undo" stays on that day for a while.
   dropped: {},
+  // The day opened up big on the board ('' = the week), its add list's
+  // filter text and how many of the pool it shows.
+  open: '', xq: '', xShown: 20,
   // The table shows the list, search results or one category's ranking.
   q: '', qSeq: 0, rows: [], hl: 0, qFor: '',
   cat: '', catData: null, catSeq: 0, catAll: false,
@@ -27860,6 +27913,8 @@ function wpBrandWord(n) { return sdPlural(n, 'brand', 'brands'); }
 
 function wpRenderDays() {
   var el = document.getElementById('wp-days');
+  if (WP.open && !wpDay(WP.open)) WP.open = '';
+  if (WP.open) return wpRenderOpenDay(el);
   var w = wpBoardWeek();
   if (!w) { el.innerHTML = ''; return; }
   var weeks = wpBoard();
@@ -27885,6 +27940,135 @@ function wpRenderDays() {
     '<div class="wpb-grid" style="grid-template-columns:repeat(' + w.days.length + ',minmax(172px,1fr))">' + cols + '</div>' +
     '<div class="wpb-hint sd-dim">Drag a brand to another day, or a brand from the queue pool onto a day. Click a day to add brands to it with <b>+</b>.</div>' +
   '</div>';
+}
+
+// ── a day opened up (Leo, Dec 20 2026: "expand on a day and then be able to
+// see how many people are going out per brand and more info on the brands
+// so i should be able to expand and add") ─────────────────────────────
+// The day's brands in the order they go, each with everyone going (title,
+// LinkedIn), its facts and why it scores; beside them the queue pool to
+// add from. ‹ › walk the days; ← Back to the week (or Esc) closes it.
+function wpOpenDay(date) {
+  if (!wpDay(date)) return;
+  WP.open = date;
+  WP.day = date;
+  WP.xShown = 20;
+  var d = wpDay(date);
+  if (d && d.week) WP.week = d.week;
+  wpRenderAll();
+  var el = document.getElementById('wp-days');
+  if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+}
+function wpCloseDay() {
+  if (!WP.open) return;
+  WP.open = '';
+  wpRenderAll();
+}
+function wpMoneyLine(p) {
+  var bits = [];
+  if (p.salesCents) bits.push(shortMoney(p.salesCents) + ' sales');
+  if (p.fundingCents) bits.push(shortMoney(p.fundingCents) + ' raised');
+  if (p.liMembers) bits.push(Number(p.liMembers).toLocaleString('en-US') + ' on LinkedIn');
+  return bits.join(' · ');
+}
+function wpXPerson(b, x) {
+  var find = 'https://www.linkedin.com/search/results/people/?keywords=' + encodeURIComponent(x.name + ' ' + b.name);
+  return '<div class="wpx-p">' +
+    '<span class="wpx-pn"' + (x.contactId ? ' data-wpfocus="' + esc(x.contactId) + '" data-wpbrand="' + esc(b.id) + '" role="button" tabindex="0" title="Open ' + esc(b.name) + ' at ' + esc(x.name) + '"' : '') + '>' + esc(x.name) + '</span>' +
+    '<span class="wpx-pt' + (x.title ? '' : ' none') + '">' + esc(x.title || 'No title on file') + '</span>' +
+    (x.linkedinUrl
+      ? '<a class="wpx-pl" href="' + esc(x.linkedinUrl) + '" target="_blank" rel="noopener">LinkedIn ↗</a>'
+      : '<a class="wpx-pl dim" href="' + esc(find) + '" target="_blank" rel="noopener" title="No LinkedIn link on file — search for them">Find ↗</a>') +
+  '</div>';
+}
+function wpXBrand(p, i, d, others) {
+  var busy = !!WP.pending[p.id];
+  var cap = wpCap(d);
+  var people = p.people || [];
+  var line;
+  if (p.state === 'going' && !p.waits) line = '<b>' + sdPlural(p.going || 0, 'person', 'people') + ' going</b>';
+  else if (p.state === 'going') line = '<b class="warn">Waits</b> — past the day’s ' + cap + (p.waits && p.waits !== 'later' ? ', goes ' + esc(sdDayName(p.waits)) : '');
+  else if (p.state === 'sent') line = '<b>Invited already</b>';
+  else line = '<b class="bad">Won’t go out</b> — ' + esc(p.reasonText || 'Nobody to invite.');
+  var facts = [p.category ? sdCatName(p.category) : '', p.tier || ''].filter(Boolean).join(' · ');
+  var money = wpMoneyLine(p);
+  var links = (p.website ? '<a href="' + esc(/^https?:/i.test(p.website) ? p.website : 'https://' + p.website) + '" target="_blank" rel="noopener">Website ↗</a>' : '') +
+    (p.linkedinUrl ? '<a href="' + esc(p.linkedinUrl) + '" target="_blank" rel="noopener">LinkedIn ↗</a>' : '');
+  var mv = p.state === 'sent' ? '' : '<select class="inp wp-mv" data-wpmv="' + esc(p.id) + '" data-wpfrom="' + esc(d.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') + ' aria-label="Move or drop ' + esc(p.name) + '">' +
+    '<option value="">Move…</option>' + others.map(function (x) { return '<option value="' + esc(x.date) + '">→ ' + esc(sdDayName(x.date)) + '</option>'; }).join('') +
+    '<option value="pass">Drop for ' + PASS_WORD + '</option></select>';
+  var acts = p.state === 'sent' ? '' : mv +
+    '<button class="wp-btn wp-pass" data-wppass="' + esc(p.id) + '" data-wpday="' + esc(d.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') + ' title="Drop — off ' + esc(sdDayName(d.date)) + ' and off outreach for ' + PASS_WORD + '">Drop</button>' +
+    '<button class="wp-x" data-wpoff="' + esc(p.id) + '" data-wpday="' + esc(d.date) + '" data-wpn="' + esc(p.name) + '"' + (busy ? ' disabled' : '') + ' title="Take it off ' + esc(sdDayName(d.date)) + ' — back to the queue pool" aria-label="Take ' + esc(p.name) + ' off ' + esc(sdDayName(d.date)) + '">×</button>';
+  return '<div class="wpx-b' + (busy ? ' busy' : '') + (p.state === 'blocked' ? ' blocked' : '') + (p.waits ? ' waits' : '') + '" data-wpxid="' + esc(p.id) + '">' +
+    '<div class="wpx-bh"><span class="wpx-n">' + i + '</span>' +
+      '<a href="#" class="wpx-name" data-wpopen="' + esc(p.id) + '">' + esc(p.name) + '</a>' +
+      (p.fit != null ? '<span class="wp-fitbox" title="Brand Fit">' + p.fit + '</span>' : '') +
+      (p.big ? '<span class="sd-tag" title="A big company">big</span>' : '') +
+      (p.label && p.label.kind !== 'ready' ? sdLabel(p.label) : '') + rbTag(p.id) +
+      (p.carriedFrom ? '<span class="sd-tag day" title="Carried over from an earlier day">from ' + esc(sdDayName(p.carriedFrom)) + '</span>' : '') +
+      '<span class="sd-sp"></span><span class="wpx-acts">' + acts + '</span></div>' +
+    '<div class="wpx-meta">' + (facts ? '<span>' + esc(facts) + '</span>' : '') + (money ? '<span>' + esc(money) + '</span>' : '') + (links ? '<span class="wpx-links">' + links + '</span>' : '') + '</div>' +
+    ((p.why || []).length ? '<div class="wpx-why">' + p.why.map(function (r) { return '<span class="wpx-chip" title="Brand Fit points">+' + r.points + ' ' + esc(r.text) + '</span>'; }).join('') + '</div>' : '') +
+    '<div class="wpx-go">' + line + '</div>' +
+    (people.length ? '<div class="wpx-people">' + people.map(function (x) { return wpXPerson(p, x); }).join('') + '</div>' : '') +
+  '</div>';
+}
+// The queue pool beside the opened day: + puts a brand on it.
+function wpXPoolHtml(date) {
+  var q = (WP.xq || '').trim().toLowerCase();
+  var rows = wpReadyOrder(wpWaiting()).filter(function (r) {
+    return !q || r.name.toLowerCase().indexOf(q) >= 0 || (r.category && sdCatName(r.category).toLowerCase().indexOf(q) >= 0);
+  });
+  var shown = rows.slice(0, WP.xShown);
+  if (!rows.length) {
+    return '<div class="sd-empty">' + (q ? 'Nothing in the pool matches “' + esc(WP.xq) + '”. <a href="#" data-wpxsearch="1">Search every brand for it →</a>' : 'Nothing is waiting in the pool' + (WP_MINFIT ? ' at ' + WP_MINFIT + '+' : '') + '.') + '</div>';
+  }
+  return shown.map(function (r) {
+    var busy = !!WP.pending[r.id];
+    var names = (r.people || []).slice(0, 3).map(function (x) { return x.name + (x.title ? ' — ' + x.title : ''); });
+    return '<div class="wpx-r' + (busy ? ' busy' : '') + '" data-wpxpool="' + esc(r.id) + '">' +
+      '<div class="wpx-rh"><a href="#" class="wpx-rn" data-wpopen="' + esc(r.id) + '">' + esc(r.name) + '</a>' +
+        (r.fit != null ? '<span class="wp-fitbox sm" title="Brand Fit">' + r.fit + '</span>' : '') +
+        '<span class="sd-sp"></span>' +
+        '<button class="wp-add" data-wpput="' + esc(r.id) + '" data-wpto="' + esc(date) + '" data-wpn="' + esc(r.name) + '"' + (busy ? ' disabled' : '') + ' title="Put it on ' + esc(sdDayName(date)) + '">+ Add</button></div>' +
+      '<div class="wpx-rm">' + esc([r.category ? sdCatName(r.category) : '', sdPlural(r.going || 0, 'person', 'people') + ' would go'].filter(Boolean).join(' · ')) +
+        (r.label && r.label.kind !== 'ready' ? ' ' + sdLabel(r.label) : '') + (r.big ? ' <span class="sd-tag">big</span>' : '') + '</div>' +
+      (names.length ? '<div class="wpx-rp">' + names.map(esc).join('<br>') + '</div>' : '') +
+    '</div>';
+  }).join('') + (rows.length > shown.length ? '<button class="btn-ghost wp-more" data-wpxmore="1">Show 20 more (' + (rows.length - shown.length) + ' left)</button>' : '');
+}
+function wpRenderOpenDay(el) {
+  var d = wpDay(WP.open);
+  var days = wpDays();
+  var at = days.indexOf(d);
+  var others = days.filter(function (x) { return x.date !== d.date; });
+  var people = wpPeople(d), cap = wpCap(d), open = Math.max(0, cap - people);
+  var pins = d.pinned || [];
+  var status = people > cap ? '<span class="sd-st bad">Over by ' + (people - cap) + '</span>'
+    : open === 0 ? '<span class="sd-st good">Full ✓</span>' : '<span class="sd-st">' + open + ' open</span>';
+  var focus = document.activeElement && document.activeElement.id === 'wpx-q' ? document.activeElement.selectionStart : null;
+  var list = pins.length ? pins.map(function (p, i) { return wpXBrand(p, i + 1, d, others); }).join('')
+    : '<div class="sd-empty">Nothing on ' + esc(sdDayName(d.date)) + ' yet — add brands from the pool.</div>';
+  var auto = !d.list && d.auto ? '<div class="sd-dim wpx-auto">+ ' + wpBrandWord(d.auto) + ' (' + sdPlural(d.autoPeople || 0, 'person', 'people') + ') Best fit adds to the open spots by itself · <a href="#" data-wplist="' + esc(d.date) + '" data-on="1">Only what I put here</a></div>'
+    : d.list ? '<div class="sd-dim wpx-auto">Only brands you put here go this day · <a href="#" data-wplist="' + esc(d.date) + '" data-on="0">Let Best fit fill the open spots</a></div>' : '';
+  el.innerHTML = '<div class="wpx" data-wpdrop="' + esc(d.date) + '">' +
+    '<div class="wpx-h">' +
+      '<button class="btn-ghost wpx-back" data-wpclose="1">← Back to the week</button>' +
+      '<button class="wp-x" data-wpxstep="-1"' + (at <= 0 ? ' disabled' : '') + ' aria-label="The day before" title="The day before">‹</button>' +
+      '<span class="wpx-t">' + esc(sdDayName(d.date)) + '</span>' +
+      '<button class="wp-x" data-wpxstep="1"' + (at >= days.length - 1 ? ' disabled' : '') + ' aria-label="The next day" title="The next day">›</button>' +
+      '<span class="wpx-num"><b>' + people + '</b> / ' + cap + ' people · ' + wpBrandWord(pins.length) + ' · ' + status + '</span>' +
+      '<span class="sd-meter' + (people > cap ? ' bad' : open === 0 ? ' good' : '') + '"><i style="width:' + (cap ? Math.min(100, people / cap * 100) : 100) + '%"></i></span>' +
+    '</div>' + auto +
+    '<div class="wpx-cols">' +
+      '<div class="wpx-list">' + list + wpDroppedHtml(d.date, 'rail') + '</div>' +
+      '<aside class="wpx-add"><div class="wpx-addh"><b>Add to ' + esc(sdDayName(d.date)) + '</b><span class="sd-dim">from the queue pool</span></div>' +
+        wpFitChips() +
+        '<input class="inp" id="wpx-q" placeholder="Filter the pool by name or category…" autocomplete="off" aria-label="Filter the pool" value="' + esc(WP.xq) + '">' +
+        '<div id="wpx-pool">' + wpXPoolHtml(d.date) + '</div></aside>' +
+    '</div></div>';
+  if (focus != null) { var inp = document.getElementById('wpx-q'); inp.focus(); try { inp.setSelectionRange(focus, focus); } catch (e) {} }
 }
 
 function wpBoardCol(b, pvDays) {
@@ -27927,6 +28111,7 @@ function wpBoardCol(b, pvDays) {
   return '<div class="wpb-col' + (on ? ' on' : '') + '" data-wpdrop="' + esc(b.date) + '">' +
     '<div class="wpb-ch" data-wppick="' + esc(b.date) + '" role="button" tabindex="0" aria-pressed="' + on + '" title="' + esc((on ? 'Brands you add go on ' : 'Add brands to ') + name) + '">' +
       '<span class="wpb-ct">' + esc(name) + (b.extra ? ' <span class="sd-tag day" title="A day you opened">extra</span>' : '') + '</span>' +
+      '<button class="wpb-open" data-wpexpand="' + esc(b.date) + '" title="Open ' + esc(name) + ' up: who goes at each brand, more on each brand, and add brands" aria-label="Expand ' + esc(name) + '">⤢</button>' +
       '<button class="wpb-out" data-wpdayout="' + esc(b.date) + '" title="Take this day out — its brands go to the next sending day" aria-label="Take ' + esc(name) + ' out of the week">−</button>' +
       '<span class="wpb-cnum"><b>' + people + '</b> / ' + cap + ' · ' + status + '</span>' +
       '<span class="wpb-cnum">' + wpBrandWord((d.pinned || []).length + adds.length) + (adds.length ? ' <span class="wp-new">+' + adds.length + ' new</span>' : '') + '</span>' +
@@ -29006,6 +29191,14 @@ function wpSetView(v) {
     if (e.key !== 'Escape' || !sec.classList.contains('active') || e.target === q) return;
     if (WP.pv) { WP.pv = null; wpRenderAll(); }
     else if (WP.menu) { WP.menu = ''; wpRenderList(); }
+    else if (WP.open) { if (e.target.id === 'wpx-q' && WP.xq) { WP.xq = ''; e.target.value = ''; document.getElementById('wpx-pool').innerHTML = wpXPoolHtml(WP.open); } else wpCloseDay(); }
+  });
+  // The opened day's pool filter: only the list under it redraws.
+  sec.addEventListener('input', function (e) {
+    if (e.target.id !== 'wpx-q') return;
+    WP.xq = e.target.value; WP.xShown = 20;
+    var pool = document.getElementById('wpx-pool');
+    pool.innerHTML = wpXPoolHtml(WP.open); rbPaint(pool);
   });
   // Nothing in the table moves by itself while the mouse is on it.
   listEl.addEventListener('mouseenter', function () { WP.over = true; });
@@ -29024,6 +29217,23 @@ function wpSetView(v) {
     // A button on a row: that row stays where it is while the page redraws.
     var rowEl = e.target.closest('#wp-list [data-wpid]');
     if (rowEl && e.target.closest('button')) WP.anchor = { id: rowEl.getAttribute('data-wpid'), at: Date.now() };
+    if ((t = e.target.closest('[data-wpexpand]'))) { e.preventDefault(); e.stopPropagation(); wpOpenDay(t.getAttribute('data-wpexpand')); return; }
+    if ((t = e.target.closest('[data-wpclose]'))) { wpCloseDay(); return; }
+    if ((t = e.target.closest('[data-wpxstep]'))) {
+      var xd = wpDays(), xi = xd.indexOf(wpDay(WP.open)) + Number(t.getAttribute('data-wpxstep'));
+      if (xd[xi]) wpOpenDay(xd[xi].date);
+      return;
+    }
+    if ((t = e.target.closest('[data-wpxmore]'))) { WP.xShown += 20; document.getElementById('wpx-pool').innerHTML = wpXPoolHtml(WP.open); rbPaint(document.getElementById('wpx-pool')); return; }
+    if ((t = e.target.closest('[data-wpxsearch]'))) {
+      e.preventDefault();
+      var qb = document.getElementById('wp-q');
+      qb.value = WP.xq; WP.q = WP.xq; WP.open = '';
+      wpSearch(WP.xq); wpRenderAll();
+      qb.scrollIntoView({ block: 'center' });
+      return;
+    }
+    if ((t = e.target.closest('[data-wpfocus]'))) { loadBrand(t.getAttribute('data-wpbrand'), t.getAttribute('data-wpfocus')); return; }
     if ((t = e.target.closest('[data-wpopen]'))) { e.preventDefault(); loadBrand(t.getAttribute('data-wpopen')); return; }
     if ((t = e.target.closest('[data-wpdayout]'))) { wpDayOut(t.getAttribute('data-wpdayout')); return; }
     if ((t = e.target.closest('[data-wpdayback]'))) { wpDayBack(t.getAttribute('data-wpdayback')); return; }

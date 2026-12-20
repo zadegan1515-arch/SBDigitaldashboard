@@ -110,7 +110,7 @@ const AGAIN = [
 for (let i = 3; i <= 30; i++) AGAIN.push(againRow('ag' + i));
 
 const brandOf = (id) => BASE.concat(PLACED).find((r) => r.id === id) || OTHER[id] || AGAIN.find((a) => a.id === id) || { id, name: id, category: null, fit: null, going: 3, people: [] };
-const pin = (id) => { const b = brandOf(id); return { id, name: b.name, category: b.category, state: 'going', going: b.going || 3, waits: null, reasonText: null, people: (b.people || b.fresh || []).slice(0, 4), linkedinUrl: null, website: null, carriedFrom: null, big: !!b.big, fit: b.fit }; };
+const pin = (id) => { const b = brandOf(id); return { id, name: b.name, category: b.category, state: 'going', going: b.going || 3, waits: null, reasonText: null, people: (b.people || b.fresh || []).map((x, i) => Object.assign({}, x, { contactId: 'k-' + id + '-' + i, linkedinUrl: i === 0 ? 'https://www.linkedin.com/in/' + id + '-0' : null })), linkedinUrl: null, website: 'drink' + id + '.com', carriedFrom: null, big: !!b.big, fit: b.fit, tier: 'growth', label: b.label || null, liMembers: 120, salesCents: 2500000000, fundingCents: null, why: [{ text: 'Top category', points: 30 }, { text: 'Sales $25M', points: 45 }] }; };
 const FULL = Array.from({ length: 7 }, (_, i) => ({ id: 'f' + i, name: 'Full ' + i, category: 'energy', state: 'going', going: 5, waits: null, reasonText: null, people: [], big: false, fit: 70 }));
 const DAYS = [
   { date: THIS_THU, label: 'Thu Oct 15', week: '2026-10-12', which: 'this', list: false, category: 'bestfit', bigs: 0, cap: 35, auto: 0, autoPeople: 0 },
@@ -995,6 +995,43 @@ async function main() {
   await page.waitForSelector('#wp-filters [data-wpsize]');
   await shot('15-drop-pool');
   console.log('✓ 15 Drop on a day (one click, Undo on the day) and the queue pool filtered by score');
+
+  // 16. A day opened up: who goes at each brand, more on each brand, and add (Leo, Dec 20 2026)
+  OQ16: {
+    ON.r6 = TUE; PASSED.delete('r6');
+    await page.evaluate(() => { WP.week = '2026-10-19'; WP.open = ''; return loadWeekPlan(); });
+    await page.waitForSelector('[data-wpexpand="' + TUE + '"]');
+    await page.click('[data-wpexpand="' + TUE + '"]');
+    await page.waitForSelector('#wp-days .wpx');
+    assert.ok(!(await has('#wp-days .wpb-grid')), 'the day takes the board’s place');
+    const head = await text('#wp-days .wpx-h');
+    assert.match(head, /Back to the week[\s\S]*Tue Oct 20[\s\S]*people · \d+ brands/);
+    const card = await text('#wp-days [data-wpxid="r6"]');
+    assert.match(card, /Brand 6[\s\S]*94/, 'its name and score');
+    assert.match(card, /growth[\s\S]*\$25M sales · 120 on LinkedIn[\s\S]*Website ↗/, 'its facts');
+    assert.match(card, /\+30 Top category[\s\S]*\+45 Sales \$25M/, 'why it scores');
+    assert.match(card, /3 people going[\s\S]*P6\s*Marketing\s*LinkedIn ↗/, 'how many go, and each person with title and link');
+    assert.match(card, /Move…[\s\S]*Drop\s*×/, 'Move, Drop and × right there');
+    // Add from the pool beside it.
+    assert.match(await text('#wp-days .wpx-add'), /Add to Tue Oct 20[\s\S]*from the queue pool[\s\S]*Any score/);
+    await page.fill('#wpx-q', 'Brand 12');
+    await page.waitForFunction(() => document.querySelectorAll('#wpx-pool [data-wpxpool]').length === 1);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'wpx-q', 'typing keeps the box');
+    n = count('planAddBrands');
+    await page.click('#wpx-pool [data-wpput="r12"]');
+    assert.deepEqual((await waitFor('planAddBrands', n)).args, { date: TUE, brandIds: ['r12'] }, '+ Add puts it on the opened day');
+    await settle();
+    assert.ok(await has('#wp-days [data-wpxid="r12"]'), 'on the day at once, still opened up');
+    // ‹ › walk the days; Esc goes back to the week.
+    if (SHOT) { await page.evaluate(() => document.getElementById('wp-days').scrollIntoView()); await shot('16a-open'); }
+    await page.click('[data-wpxstep="1"]');
+    assert.match(await text('#wp-days .wpx-t'), /Wed Oct 21/);
+    await page.mouse.click(5, 300);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#wp-days .wpb-grid');
+    await shot('16-day-open');
+    console.log('✓ 16 a day opened up: who goes at each brand, its facts, and add from the pool');
+  }
 
   assert.deepEqual(errors, [], 'no page errors: ' + errors.join(' | '));
   await browser.close();
