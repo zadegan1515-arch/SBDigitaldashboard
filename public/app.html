@@ -1862,6 +1862,17 @@
   .ec-site:hover{text-decoration:underline}
   /* Outreach → Email: find emails with Hunter — who didn't answer on LinkedIn + brands not reached yet (Leo, Nov 16 2026; find-emails.ts) */
   .fe-card{margin-top:18px;padding:16px 18px}
+  .cold-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+  .cold-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0 10px}
+  @media (max-width:1000px){.cold-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.cold-steps{grid-template-columns:minmax(0,1fr)}}
+  .cold-step{padding:16px 18px;font-size:14px;line-height:1.55;color:var(--ink-2)}
+  .cold-step b{color:var(--ink-1)} .cold-step a,.cold-wrap a{color:var(--accent-hi);white-space:nowrap}
+  .cold-steph{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-size:16px}
+  .cold-step ol{margin:12px 0;padding-left:20px} .cold-step li{margin:5px 0} .cold-step .fe-dim{margin-top:10px} .cold-p{margin-top:12px}
+  .cold-step button:disabled{opacity:.5;cursor:default}
+  .cold-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .cold-tools .inp{width:auto;max-width:100%} .cold-tools #cold-q{flex:1 1 200px}
+  #cold-chips{display:inline-flex;gap:8px;flex-wrap:wrap} .cold-wrap{max-height:none}
+  .cold-out{margin-top:12px;padding:14px 18px;font-size:14px;line-height:1.6;border-color:rgba(232,182,76,.45)} .cold-out ul{margin:8px 0 0;padding-left:18px} .cold-out li{margin:4px 0}
   .fe-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}
   .fe-h b{font-size:16px}
   .fe-dim{font-size:13px;color:var(--ink-3);line-height:1.5}
@@ -3287,6 +3298,14 @@
       </div>
     </section>
 
+    <!-- EMAIL → COLD EMAIL OUTREACH — invited on LinkedIn, no answer, ready for Instantly (Leo, Dec 30 2026; cold*, src/lib/cold-list.ts) -->
+    <section class="view page" id="cold-out">
+      <div class="eyebrow">Email</div>
+      <h1>Cold email outreach</h1>
+      <div class="sub">People we invited on LinkedIn who never accepted or answered.</div>
+      <div id="cold-card"></div>
+    </section>
+
     <!-- INSTANTLY — cold email through Instantly (Leo, Nov 16 2026: "make this its own tab and make it all cleaner"; ins*, src/lib/instantly.ts) -->
     <section class="view page" id="instantly">
       <div class="eyebrow">Email</div>
@@ -4220,7 +4239,7 @@ var SUBTABS = {
   outreach: [['outreach', 'LinkedIn'], ['reached', 'Results'], ['weekplan', 'Week plan'], ['schedule', 'Schedule'], ['linkedin', 'People'], ['passed', 'Archived'], ['results', 'Email stats']],
   // Email (Leo, Nov 16 2026: "keep the Outreach tab but then I want a tab that says Email … put the Email and
   // Instantly tabs there … a Template tab under the Email tab"): its own top tab after Outreach.
-  'email-out': [['email-out', 'Email'], ['instantly', 'Instantly'], ['templates', 'Templates']],
+  'email-out': [['email-out', 'Email'], ['cold-out', 'Cold email outreach'], ['instantly', 'Instantly'], ['templates', 'Templates']],
   board: [['board', 'Overview'], ['talks', 'Board codes'], ['requests', 'Requests'], ['shows', 'Shows']],
   audience: [['audience', 'Events'], ['attendees', 'Attendees'], ['segments', 'Segments']],
   operations: [['materials', 'Materials'], ['team', 'Team']],
@@ -4230,7 +4249,7 @@ var SUBTABS = {
 };
 var GROUP_OF = {
   brands: 'brands', recent: 'brands', brand: 'brands', discover: 'brands', clarify: 'brands', needs: 'brands', stock: 'brands', lirun: 'brands',
-  'email-out': 'email-out', instantly: 'email-out', templates: 'email-out',
+  'email-out': 'email-out', 'cold-out': 'email-out', instantly: 'email-out', templates: 'email-out',
   outreach: 'outreach', reached: 'outreach', schedule: 'outreach', weekplan: 'outreach', linkedin: 'outreach', results: 'outreach', passed: 'outreach',
   board: 'board', talks: 'board', requests: 'board', shows: 'board',
   zachtab: 'zachtab', tracker: 'zachtab', intalks: 'zachtab', pipeline: 'zachtab', sponsorships: 'zachtab',
@@ -21752,7 +21771,7 @@ function ecOnChange(e) {
 // accepted (on Zach's list) and brands the queue holds back — each a chip,
 // each named in the file's "SB status". Every brand in one sheet = people to
 // look up + people with an email + a line per brand with nobody.
-var FE = { data: null, err: '', minDays: 0, per: 3, cat: '', on: { noaccept: true, quiet: true, working: true, fresh: true, held: true }, more: false, all: false, pv: null, csv: '', file: '', tick: {}, saving: false, note: '', stale: false };
+var FE = { data: null, err: '', minDays: 0, per: 3, cat: '', on: { noaccept: true, quiet: true, working: true, fresh: true, held: true }, more: false, all: false, pv: null, csv: '', file: '', tick: {}, saving: false, note: '', stale: false, tool: 'Hunter' };
 var FE_GROUPS = ['noaccept', 'quiet', 'working', 'fresh', 'held'];
 var FE_WHY = { noaccept: 'Didn’t accept', quiet: 'Accepted, then no response', working: 'Someone accepted — on Zach’s list', fresh: 'Not reached out to yet', held: 'Not reached out to yet — held back by the queue' };
 var FE_DOMAINS = 'https://hunter.io/bulks/domain-search';
@@ -21766,7 +21785,7 @@ var FE_SPOTS = [
 ];
 var FE_HUNTER = 'https://hunter.io/bulks/email-finder';
 var FE_SKIP = {
-  same: 'already saved', has: 'already have another email — left as it is', invalid: 'Hunter says the address doesn’t work',
+  same: 'already saved', has: 'already have another email — left as it is', invalid: 'the address doesn’t work',
   bad: 'not an email address', unknown: 'not someone on the dashboard', stopped: 'said they don’t want to continue',
   taken: 'the address is already someone else’s', twice: 'in the file twice'
 };
@@ -21997,7 +22016,12 @@ function feRenderList() {
 
 // Hunter's file, line by line, before anything is saved.
 function feRenderPv() {
-  var box = document.getElementById('fe-pv');
+  // Hunter's file shows on the Hunter card, Instantly's on Cold email outreach.
+  var cold = FE.tool === 'Instantly', tool = FE.tool;
+  var box = document.getElementById(cold ? 'cold-pv' : 'fe-pv'), other = document.getElementById(cold ? 'fe-pv' : 'cold-pv');
+  if (other) other.innerHTML = '';
+  var cbox = document.getElementById('cold-pvbox');
+  if (cbox) cbox.hidden = !cold || !(FE.pv || FE.note);
   if (!box) return;
   var p = FE.pv;
   if (!p) { box.innerHTML = FE.note ? '<div class="fe-pv"><div class="fe-dim" id="fe-note">' + esc(FE.note) + '</div></div>' : ''; return; }
@@ -22005,16 +22029,16 @@ function feRenderPv() {
   var skip = p.lines.filter(function (l) { return l.action !== 'save'; });
   var unsure = save.filter(function (l) { return l.verdict === 'unverified'; }).length;
   var why = {}, order = [];
-  skip.forEach(function (l) { var k = FE_SKIP[l.action] || l.why; if (!why[k]) { why[k] = []; order.push(k); } why[k].push(l); });
+  skip.forEach(function (l) { var k = (l.action === 'invalid' ? tool + ' says ' : '') + (FE_SKIP[l.action] || l.why); if (!why[k]) { why[k] = []; order.push(k); } why[k].push(l); });
   box.innerHTML = '<div class="fe-pv">' +
-    '<div class="fe-pvh"><b>' + esc(FE.file || 'Hunter’s file') + '</b><span class="fe-dim">' + plural(p.rows, 'row') + ' · ' + p.lines.length + ' with an email' +
-      (p.notFound ? ' · ' + p.notFound + ' Hunter found nothing for' : '') + '</span></div>' +
+    '<div class="fe-pvh"><b>' + esc(FE.file || tool + '’s file') + '</b><span class="fe-dim">' + plural(p.rows, 'row') + ' · ' + p.lines.length + ' with an email' +
+      (p.notFound ? ' · ' + p.notFound + ' ' + tool + ' found nothing for' : '') + '</span></div>' +
     (FE.stale ? '<div class="fe-warn">Something changed since you looked — this is how it stands now. Check it and save again.</div>' : '') +
     (!p.cols.id ? '<div class="fe-warn">This file doesn’t have the “SB id” column, so people are matched by name and brand — check them.</div>' : '') +
     (save.length && !p.cols.status ? '<div class="fe-warn">This file doesn’t say which addresses are verified.</div>' : '') +
-    (unsure ? '<div class="fe-warn">' + unsure + ' not verified by Hunter ' + (unsure === 1 ? 'is' : 'are') + ' unticked — a wrong address bounces. Tick the ones you trust.</div>' : '') +
+    (unsure ? '<div class="fe-warn">' + unsure + ' not verified by ' + tool + ' ' + (unsure === 1 ? 'is' : 'are') + ' unticked — a wrong address bounces. Tick the ones you trust.</div>' : '') +
     (save.length
-      ? '<div class="fe-tablewrap" data-scroll="fe-pv"><table class="fe-table"><thead><tr><th></th><th>Person</th><th>Brand</th><th>Email to save</th><th>Hunter says</th></tr></thead><tbody>' +
+      ? '<div class="fe-tablewrap" data-scroll="fe-pv"><table class="fe-table"><thead><tr><th></th><th>Person</th><th>Brand</th><th>Email to save</th><th>' + tool + ' says</th></tr></thead><tbody>' +
         save.map(function (l) {
           return '<tr><td class="fe-tk"><input type="checkbox" data-fetick="' + esc(l.contactId) + '"' + (FE.tick[l.contactId] ? ' checked' : '') + ' aria-label="Save ' + esc(l.name) + '’s email"></td>' +
             '<td>' + esc(l.name) + '</td><td>' + esc(l.brandName) + '</td><td>' + esc(l.email) + '</td>' +
@@ -22048,11 +22072,12 @@ function feSyncSave() {
 }
 
 // A file chosen: read it here, ask what it would save (nothing is written).
-function feTakeFile(file) {
+function feTakeFile(file, tool) {
   if (!file) return;
-  if (file.size > 4 * 1024 * 1024) { toast('That file is too big — choose the .csv Hunter gave back'); return; }
+  if (file.size > 4 * 1024 * 1024) { toast('That file is too big — choose the .csv ' + (tool || 'Hunter') + ' gave back'); return; }
   var rd = new FileReader();
   rd.onload = function () {
+    FE.tool = tool || 'Hunter';
     FE.csv = String(rd.result || ''); FE.file = file.name; FE.note = ''; FE.stale = false;
     fePreview(true);
   };
@@ -22060,7 +22085,7 @@ function feTakeFile(file) {
   rd.readAsText(file);
 }
 function fePreview(fresh) {
-  return api('saveFoundEmails', { csv: FE.csv }).then(function (p) {
+  return api('saveFoundEmails', { csv: FE.csv, tool: FE.tool }).then(function (p) {
     FE.pv = p;
     // Ticks: the preview's own on a new file; Leo's kept when it's shown again.
     var tick = {};
@@ -22076,7 +22101,7 @@ function feSave() {
   var ids = feTicked();
   if (!ids.length || FE.saving) return;
   FE.saving = true; feSyncSave();
-  api('saveFoundEmails', { csv: FE.csv, ids: ids, confirm: true, expect: FE.pv.expect }).then(function (r) {
+  api('saveFoundEmails', { csv: FE.csv, tool: FE.tool, ids: ids, confirm: true, expect: FE.pv.expect }).then(function (r) {
     FE.saving = false;
     if (r.stale) {
       FE.stale = true; FE.pv = r;
@@ -22092,6 +22117,7 @@ function feSave() {
     feRenderPv();
     feLoad();
     ecLoad();
+    coldLoad();
   }).catch(function (e) { FE.saving = false; feSyncSave(); toast(e.message || 'Couldn’t save'); });
 }
 // Undo the last file: who loses their address is named first.
@@ -22110,6 +22136,7 @@ function feUndo() {
       feRenderPv();
       feLoad();
       ecLoad();
+    coldLoad();
     });
   }).catch(function (e) { toast(e.message || 'Couldn’t undo'); });
 }
@@ -22181,6 +22208,205 @@ function feOnChange(e) {
   if (id) { FE.tick[id] = t.checked; feSyncSave(); }
 }
 
+
+// ── Email → Cold email outreach ────────────────────────────────────────────
+// Leo, Dec 30 2026: "pull the list of people that we've reached out to but
+// who haven't responded to us or accepted us … make it a tab … called “Cold
+// email outreach” … so that we can input it into Instantly". View `cold-out`
+// (COLD / cold*, .cold- CSS; rules in src/lib/cold-list.ts, data
+// coldEmailList). Two files, because Instantly takes them in two places: the
+// people with no email go into an Instantly List, which finds them; the
+// people with one go into a campaign. Instantly's file comes back through the
+// Hunter card's own preview (FE.host / FE.tool). Nothing is sent from here.
+var COLD = { data: null, err: '', cat: '', pile: '', q: '', tick: {}, all: false, got: null, busy: false };
+var COLD_FIND_HEAD = ['First Name', 'Last Name', 'Company Name', 'Job Title', 'Website', 'LinkedIn', 'SB brand', 'SB category', 'SB id'];
+var COLD_SEND_HEAD = ['Email', 'First Name', 'Last Name', 'Company Name', 'Job Title', 'Website', 'LinkedIn', 'board_link', 'sb_id'];
+var COLD_LISTS = 'https://app.instantly.ai/app/contacts', COLD_CAMPS = 'https://app.instantly.ai/app/campaigns';
+
+function loadCold() {
+  showView('cold-out');
+  coldShell();
+  return coldLoad();
+}
+function coldLoad() {
+  if (!document.getElementById('cold-top')) return Promise.resolve();
+  return api('coldEmailList').then(function (d) {
+    if (!d || !d.counts || !Array.isArray(d.people)) throw new Error('no answer');
+    COLD.data = d; COLD.err = '';
+    coldRender();
+  }).catch(function (e) { COLD.err = e.message || 'Request failed'; coldRender(); });
+}
+function coldShell() {
+  var box = document.getElementById('cold-card');
+  if (!box || box.firstChild) return;
+  box.innerHTML = '<div id="cold-top"></div>' +
+    '<input type="file" id="cold-file" accept=".csv,text/csv,text/plain" hidden>' +
+    '<div class="panel fe-card" id="cold-pvbox" hidden><div id="cold-pv"></div></div>' +
+    '<div class="panel fe-card"><div class="cold-tools">' +
+      '<span id="cold-chips"></span>' +
+      '<select class="inp" id="cold-cat" aria-label="Category"></select>' +
+      '<input class="inp" id="cold-q" placeholder="Find a brand or person…" autocomplete="off">' +
+    '</div><div id="cold-list"></div></div>';
+  box.addEventListener('click', coldOnClick);
+  box.addEventListener('change', coldOnChange);
+  box.addEventListener('input', function (e) { if (e.target.id === 'cold-q') { COLD.q = e.target.value; COLD.all = false; coldRenderList(); } });
+  coldRender();
+}
+function coldFirst(p) { return !!COLD.data && COLD.data.firstCategories.indexOf(p.category) >= 0; }
+function coldInCat(p) { return !COLD.cat || (COLD.cat === 'first' ? coldFirst(p) : feCat(p) === COLD.cat); }
+// The people in a pile, in the chosen category. The files follow the category, never the find box.
+function coldPile(k) { return COLD.data ? COLD.data.people.filter(function (p) { return p.pile === k && coldInCat(p); }) : []; }
+function coldOn(p) { return COLD.tick[p.contactId] == null ? p.tick : COLD.tick[p.contactId]; }
+function coldTicked() { return coldPile('ready').filter(coldOn); }
+function coldBrands(list) { var s = {}; list.forEach(function (p) { s[p.brandId] = 1; }); return Object.keys(s).length; }
+function coldName(kind) { return 'sb-cold-' + kind + (COLD.cat ? '-' + (COLD.cat === 'first' ? 'drinks-hydration' : COLD.cat === '~' ? 'no-category' : COLD.cat) : '') + '-' + COLD.data.today + '.csv'; }
+
+function coldRender() {
+  coldRenderTop();
+  coldRenderList();
+}
+function coldRenderTop() {
+  var top = document.getElementById('cold-top');
+  if (!top) return;
+  var d = COLD.data;
+  if (!d) {
+    top.innerHTML = '<div class="panel fe-card"><div class="fe-dim">' + (COLD.err ? 'Couldn’t read the list: ' + esc(COLD.err) + ' <button class="su-show" data-cold="retry">Try again</button>' : 'Reading the list…') + '</div></div>';
+    return;
+  }
+  var ready = coldPile('ready'), find = coldPile('find'), on = coldTicked(), both = ready.concat(find), c = d.counts;
+  var tile = function (h, n, sub, id) { return '<div class="su-tile"><div class="su-h">' + h + '</div><div class="su-big" id="' + id + '">' + n + '<span>' + (n === 1 ? ' person' : ' people') + '</span></div><div class="su-sub">' + sub + '</div></div>'; };
+  var step = function (n, h, body) { return '<div class="panel cold-step"><div class="cold-steph"><span class="fe-num">' + n + '</span><b>' + h + '</b></div>' + body + '</div>'; };
+  var wait = coldPile('wait').length, cap = coldPile('cap').length;
+  var left = [
+    wait ? wait + ' invited less than ' + d.waitDays + ' days ago' : '',
+    cap ? cap + ' past ' + d.perBrand + ' people at a brand' : '',
+    !COLD.cat && c.colleague ? c.colleague + ' at brands where a colleague accepted (Zach is on those)' : '',
+    !COLD.cat && c.noName ? c.noName + ' whose name LinkedIn cut short' : ''
+  ].filter(Boolean);
+  top.innerHTML =
+    '<div class="cold-tiles">' +
+      tile('Invited, no answer', both.length, 'at ' + plural(coldBrands(both), 'brand'), 'cold-n') +
+      tile('Have an email', ready.length, 'can go into a campaign', 'cold-ready') +
+      tile('Need an email', find.length, 'Instantly looks these up', 'cold-find') +
+      tile('In Instantly', c.uploaded, d.last ? 'last marked ' + shortDate(d.last.at) + ' · <button class="su-show" data-cold="undo">Undo</button>' : 'uploaded by hand', 'cold-up') +
+    '</div>' +
+    (d.takeOut.length ? '<div class="panel cold-out" id="cold-takeout"><b>Take ' + plural(d.takeOut.length, 'person', 'people') + ' out of Instantly</b> — something happened since you uploaded them.<ul>' +
+      d.takeOut.map(function (p) { return '<li><button class="fe-link" data-brand="' + esc(p.brandId) + '" data-focus="' + esc(p.contactId) + '">' + esc(p.name) + '</button> · ' + esc(p.brandName) + ' · ' + esc(p.email) + ' — ' + esc(p.why) + ' <button class="su-show" data-cold="out" data-id="' + esc(p.contactId) + '">Done, taken out</button></li>'; }).join('') + '</ul></div>' : '') +
+    '<div class="cold-steps">' +
+      step(1, 'Find the missing emails',
+        '<button class="btn-solid" data-cold="getfind"' + (find.length ? '' : ' disabled') + '>Download ' + find.length + ' without an email</button>' +
+        '<ol><li><a href="' + COLD_LISTS + '" target="_blank" rel="noopener">Instantly → Lists ↗</a>: <b>+ New</b>, then <b>Add Leads</b> → upload the file.</li>' +
+        '<li>In the list: <b>Enrich &amp; AI → Enrich Person Info → Work email</b>.</li><li><b>Download</b> the list, then bring it back.</li></ol>' +
+        '<button class="btn-ghost" data-cold="pick">Bring Instantly’s file back…</button>' +
+        '<div class="fe-dim">1–2 credits per email found. Try 20 people first.</div>') +
+      step(2, 'Upload to your campaign',
+        '<button class="btn-solid" data-cold="getsend"' + (on.length && !COLD.busy ? '' : ' disabled') + '>' + (COLD.busy ? 'Making the file…' : 'Download ' + on.length + ' for Instantly') + '</button>' +
+        '<ol><li><a href="' + COLD_CAMPS + '" target="_blank" rel="noopener">Instantly → Campaigns ↗</a>: open yours, <b>Leads → Upload CSV</b>.</li>' +
+        '<li>Columns match by name. Set <b>board_link</b> and <b>sb_id</b> to <b>Custom variable</b>.</li><li><b>Upload all</b>. Leave the campaign paused until warm-up is done.</li></ol>' +
+        (on.length > 250 ? '<div class="fe-warn">The free trial holds 250 uploaded people — pick a category.</div>' : '<div class="fe-dim">The free trial holds 250 uploaded people.</div>')) +
+      step(3, 'Mark them as uploaded',
+        '<button class="btn-ghost" data-cold="mark"' + (coldToMark().length ? '' : ' disabled') + '>Mark ' + coldToMark().length + ' as in Instantly</button>' +
+        '<div class="cold-p">They leave this list, so nobody goes in twice. If one accepts or answers on LinkedIn later, this page tells you to take them out.</div>' +
+        '<div class="fe-dim">Nothing is emailed from the dashboard.</div>') +
+    '</div>' +
+    (left.length ? '<div class="fe-dim" id="cold-left">Left out: ' + left.join(' · ') + '.</div>' : '');
+}
+// The file just downloaded, else whoever is ticked now.
+function coldToMark() { return COLD.got || coldTicked().map(function (p) { return p.contactId; }); }
+
+function coldRenderList() {
+  var box = document.getElementById('cold-list');
+  if (!box) return;
+  var d = COLD.data;
+  if (!d) { box.innerHTML = ''; return; }
+  var piles = d.people.filter(function (p) { return p.pile === 'ready' || p.pile === 'find'; });
+  var cats = {};
+  piles.forEach(function (p) { var k = feCat(p); cats[k] = (cats[k] || 0) + 1; });
+  document.getElementById('cold-cat').innerHTML = '<option value="">All categories (' + piles.length + ')</option><option value="first">Drinks &amp; hydration (' + piles.filter(coldFirst).length + ')</option>' +
+    Object.keys(cats).sort(function (a, b) { return feCatRank(a) - feCatRank(b); }).map(function (k) { return '<option value="' + esc(k) + '">' + esc(feCatName(k)) + ' (' + cats[k] + ')</option>'; }).join('');
+  document.getElementById('cold-cat').value = COLD.cat;
+  document.getElementById('cold-chips').innerHTML = [['', 'Everyone', coldPile('ready').length + coldPile('find').length], ['ready', 'Have an email', coldPile('ready').length], ['find', 'Need an email', coldPile('find').length]].map(function (o) {
+    return '<button class="chip' + (COLD.pile === o[0] ? ' active' : '') + '" data-cold="pile" data-k="' + o[0] + '" aria-pressed="' + (COLD.pile === o[0]) + '">' + o[1] + ' · ' + o[2] + '</button>';
+  }).join('');
+  var q = COLD.q.trim().toLowerCase();
+  var rows = piles.filter(function (p) {
+    return coldInCat(p) && (!COLD.pile || p.pile === COLD.pile) && (!q || (p.name + ' ' + p.brandName + ' ' + (p.title || '') + ' ' + (p.email || '')).toLowerCase().indexOf(q) >= 0);
+  });
+  if (!rows.length) { box.innerHTML = '<div class="empty"><p>' + (piles.length ? 'Nobody matches.' : 'Nobody is waiting — everyone answered, or is in Instantly.') + '</p></div>'; return; }
+  var cut = COLD.all ? rows : rows.slice(0, 100);
+  box.innerHTML = '<div class="fe-tablewrap cold-wrap" data-scroll="cold-list"><table class="fe-table"><thead><tr><th></th><th>Person</th><th>Brand</th><th>Category</th><th>Email</th><th>Invited</th><th></th></tr></thead><tbody>' +
+    cut.map(function (p) {
+      return '<tr><td class="fe-tk">' + (p.pile === 'ready' ? '<input type="checkbox" data-coldtick="' + esc(p.contactId) + '"' + (coldOn(p) ? ' checked' : '') + ' aria-label="Put ' + esc(p.name) + ' in the file">' : '') + '</td>' +
+        '<td><button class="fe-link" data-brand="' + esc(p.brandId) + '" data-focus="' + esc(p.contactId) + '">' + esc(p.name) + '</button>' + (p.title ? '<div class="fe-dim">' + esc(p.title) + '</div>' : '') + '</td>' +
+        '<td>' + esc(p.brandName) + '</td><td>' + esc(feCatName(feCat(p))) + '</td>' +
+        '<td>' + (p.email ? esc(p.email) + (p.note ? '<div class="fe-dim">' + esc(p.note) + '</div>' : '') : '<span class="fe-maybe">Needs one</span>') + '</td>' +
+        '<td>' + (p.invitedAt || p.lastAt ? shortDate(p.invitedAt || p.lastAt) : '') + '</td>' +
+        '<td>' + (/^https?:\/\//i.test(p.linkedinUrl || '') ? '<a href="' + esc(p.linkedinUrl) + '" target="_blank" rel="noopener">LinkedIn ↗</a>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    (rows.length > cut.length ? '<div class="fe-foot"><button class="su-show" data-cold="all">Show all ' + rows.length + '</button></div>' : '');
+}
+
+function coldOnClick(e) {
+  var t = e.target.closest('[data-cold], [data-fe], [data-brand]');
+  if (!t) return;
+  if (!t.hasAttribute('data-cold')) { feOnClick(e); return; }
+  var a = t.getAttribute('data-cold'), d = COLD.data;
+  if (a === 'retry') { coldLoad(); return; }
+  if (a === 'pile') { COLD.pile = t.getAttribute('data-k'); COLD.all = false; coldRenderList(); return; }
+  if (a === 'all') { COLD.all = true; coldRenderList(); return; }
+  if (a === 'pick') { document.getElementById('cold-file').click(); return; }
+  if (!d) return;
+  if (a === 'getfind') {
+    var rows = coldPile('find');
+    feSaveFile(coldName('find-emails'), feCsv([COLD_FIND_HEAD].concat(rows.map(function (r) {
+      return [r.first, r.last, r.company, r.title || '', r.domain || '', r.linkedinUrl || '', r.brandName, feCatName(feCat(r)), r.contactId];
+    }))));
+    toast('Downloaded ' + plural(rows.length, 'person', 'people') + ' — upload it to an Instantly list');
+    return;
+  }
+  if (a === 'getsend') { coldSendFile(); return; }
+  if (a === 'mark') {
+    var ids = coldToMark();
+    if (!ids.length || !confirm('Mark ' + plural(ids.length, 'person', 'people') + ' as in Instantly?\n\nOnly once you’ve uploaded the file there. They leave this list; Undo puts them back.')) return;
+    api('markInInstantly', { ids: ids }).then(function (r) {
+      COLD.got = null; COLD.tick = {};
+      toast('Marked ' + plural(r.marked, 'person', 'people') + ' as in Instantly');
+      return coldLoad();
+    }).catch(function (e) { toast(e.message || 'Couldn’t mark them'); });
+    return;
+  }
+  if (a === 'out') {
+    api('markInInstantly', { ids: [t.getAttribute('data-id')], out: true }).then(coldLoad).catch(function (e) { toast(e.message || 'Couldn’t save'); });
+    return;
+  }
+  if (a === 'undo' && d.last) {
+    var more = d.last.count - d.last.names.length;
+    if (!confirm('Put ' + plural(d.last.count, 'person', 'people') + ' back on this list?\n\n' + d.last.names.map(function (n) { return '• ' + n; }).join('\n') + (more > 0 ? '\n…and ' + more + ' more' : '') + '\n\nThis doesn’t take them out of Instantly.')) return;
+    api('undoMarkInInstantly', { at: d.last.at }).then(function (r) { toast('Put ' + plural(r.removed, 'person', 'people') + ' back'); return coldLoad(); }).catch(function (e) { toast(e.message || 'Couldn’t undo'); });
+  }
+}
+function coldSendFile() {
+  var rows = coldTicked();
+  if (!rows.length || COLD.busy) return;
+  COLD.busy = true; coldRenderTop();
+  api('coldBoardLinks', { ids: rows.map(function (r) { return r.contactId; }) }).then(function (r) {
+    COLD.busy = false;
+    COLD.got = rows.map(function (p) { return p.contactId; });
+    feSaveFile(coldName('instantly'), feCsv([COLD_SEND_HEAD].concat(rows.map(function (p) {
+      var nm = p.name.split(/\s+/);
+      return [p.email, p.first || nm[0], p.first ? p.last : nm.slice(1).join(' '), p.brandName, p.title || '', p.domain || '', p.linkedinUrl || '', r.links[p.contactId] || '', p.contactId];
+    }))));
+    toast('Downloaded ' + plural(rows.length, 'person', 'people') + ' — upload it to your Instantly campaign');
+    coldRenderTop();
+  }).catch(function (e) { COLD.busy = false; coldRenderTop(); toast(e.message || 'Couldn’t make the file'); });
+}
+function coldOnChange(e) {
+  var t = e.target, id = t.getAttribute('data-coldtick');
+  if (id) { COLD.tick[id] = t.checked; COLD.got = null; coldRenderTop(); return; }
+  if (t.id === 'cold-cat') { COLD.cat = t.value; COLD.got = null; COLD.all = false; coldRender(); return; }
+  if (t.id === 'cold-file') { feTakeFile(t.files && t.files[0], 'Instantly'); t.value = ''; return; }
+  feOnChange(e);
+}
 
 // ── Email → Templates ──────────────────────────────────────────────────────
 // Leo, Nov 16 2026: "a Template tab under the Email tab with templates and I
@@ -29378,6 +29604,7 @@ function gotoViewNow(id) {
   if (id === 'recent') loadBrands('recent');
   if (id === 'outreach') loadOutreach();
   if (id === 'email-out') loadEmailOutreach();
+  if (id === 'cold-out') loadCold();
   if (id === 'instantly') loadInstantly();
   if (id === 'templates') loadTemplates();
   if (id === 'reached') loadReached();

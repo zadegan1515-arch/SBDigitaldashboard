@@ -33,7 +33,7 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
 - `public/app.html` — the whole UI. Top nav is seven groups with sub-tabs (`SUBTABS`/`GROUP_OF` in
   `showView`): Home · **Deals** (Overview / In talks / Deals board / Sponsorships — below; Leo, Nov 8 2026: "combine the Zach
   tab and the In talks tab … get rid of the Elizabeth tab … combine the Deals tab") · Brands (All brands / Recently added / LinkedIn run / Discover / Clarify — Stock take and Needs contacts are buttons on All brands) · Outreach (LinkedIn / Results /
-  Week plan / Schedule / People / Archived / Email stats) · **Email** (Email / Instantly / Templates — below; where these
+  Week plan / Schedule / People / Archived / Email stats) · **Email** (Email / Cold email outreach / Instantly / Templates — below; where these
   notes say "Outreach → Email" or "Outreach → Instantly", read Email → …) ·
   **Show Board** (Overview = code lookup (`boardCodeLookup`: the whole roster by name / aka, people and archived too — it used to filter listBrands' first 500; `test-board-lookup.js`) + access-request approve/deny queue + stat tiles (total visits,
   today, 7 days, unique, avg time, requests) + 30-day visits chart + who's-opened feed grouped by day with
@@ -1326,6 +1326,25 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   waiting on the card. Done Nov 17: 122 saved by Leo's yes, 342 staged (75 found, 244 well-known not looked up, 23 not
   confirmed), ~60 not found. Tests: `node scripts/test-email-coverage.mjs`, `NODE_PATH=$(npm root -g) node
   scripts/test-email-coverage.js` (page), and in `test-find-emails-e2e.js` (real handlers).
+- **Email → Cold email outreach** (Leo, Dec 30 2026: "pull the list of people that we've reached out to but who haven't
+  responded to us or accepted us … make it a tab in the command center called “Cold email outreach” … so that we can input
+  it into Instantly"). Sub-tab of Email (view `cold-out`, `COLD` / `cold*`, `.cold-` CSS in app.html; rules pure in
+  `src/lib/cold-list.ts`). Data = `coldEmailList` (read-only): the Hunter card's own group `noaccept` (`findEmailPeople`), so a
+  brand that answered, is in talks, said no or is set aside never shows, and someone at a brand where a colleague accepted is
+  only counted ("Zach is on those"). `planCold` puts each in a pile: **ready** (an email on file) · **find** (none) · **wait**
+  (invited under `WAIT_DAYS`) · **cap** (past `PUSH_PER_BRAND` a brand — usable emails first, then the title; everyone already in
+  Instantly uses a place). Drinks & hydration first (`FIRST_CATEGORIES`). **Built for Instantly without its API** (Leo's on the
+  free trial): (1) *Find the missing emails* = a .csv for an Instantly **List** (a campaign upload needs an email on every row),
+  enriched there, downloaded, and **Bring Instantly's file back…** = the Hunter card's preview (`saveFoundEmails({ tool:
+  'Instantly' })`, `FE.tool`; the note says whose file); (2) *Upload to your campaign* = the ticked people with Instantly's own
+  field names + `board_link` / `sb_id` (custom variables take the heading's name; `coldBoardLinks` mints a missing board code);
+  a shared inbox and an unverified address start unticked; (3) *Mark them as uploaded* = `markInInstantly({ ids })` (the file
+  last downloaded, else who's ticked; Setting `coldUploaded`): off this list and off Email → Instantly's (`noAnswerList`), their
+  places counted in both; **Undo** = `undoMarkInInstantly({ at })`, names first. An upload by hand can't be synced, so **Take N
+  out of Instantly** names anyone marked who accepted, answered, stopped… since (`pullBackWhy`), ticked with **Done, taken out**
+  (`{ ids, out: true }`). Closed to keys. Nothing sends from here (rule 7). How a List upload treats rows without an email, and
+  its export's columns, are unverified until Leo's first try. Tests: `node scripts/test-cold-list.mjs`, `NODE_PATH=$(npm root -g)
+  node scripts/test-cold-list.js` (page), and in `test-find-emails-e2e.js`.
 - **Email → Instantly** (Leo, Nov 16 2026: "I want to get the emails from Hunter, connect that to Instantly, and run
   cold outreach through Instantly", then "lets build it connected now", then — once it showed on the Email tab — "make
   this its own tab and make it all cleaner"). A sub-tab of the Email top tab — Email · Instantly · Templates — (view `instantly`, `loadInstantly`,
@@ -1468,7 +1487,7 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   public board routes, a signed-in session, a fake Instantly).
 - **Email — its own top tab, and Templates** (Leo, Nov 16 2026: "keep the Outreach tab but then I want a tab that says
   Email … put the Email and Instantly tabs there … a Template tab under the Email tab with templates and I want you to
-  separate by category"). Top tab after Outreach (`data-view="email-out"`, `SUBTABS['email-out']` = Email (`#email-out`) ·
+  separate by category"). Top tab after Outreach (`data-view="email-out"`, `SUBTABS['email-out']` = Email (`#email-out`) · Cold email outreach (`#cold-out`) ·
   Instantly (`#instantly`) · Templates (`#templates`)); Outreach keeps LinkedIn / Results / Week plan / Schedule / People /
   Archived / Email stats. **Templates** (`TPL` / `tpl*` in app.html, `.tpl-` CSS; rules pure in
   `src/lib/email-templates.ts`): a row per template — **Every category** (First email = Leo's intro word for word, Follow-up,

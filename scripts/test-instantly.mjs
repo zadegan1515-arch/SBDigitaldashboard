@@ -95,7 +95,7 @@ t('someone at a brand not reached on LinkedIn yet can go, but starts unticked �
     person({ id: 'c', email: 'cy@coldco.com', group: 'quiet' }),
   ])
   assert.deepEqual(p.lines.map(l => [l.action, l.tick, l.group]), [['send', true, 'noaccept'], ['send', false, 'fresh'], ['send', true, 'quiet']])
-  assert.match(p.lines[1].why, /Verified by Hunter · brand not reached on LinkedIn yet/)
+  assert.match(p.lines[1].why, /Verified by the email finder · brand not reached on LinkedIn yet/)
   assert.equal(p.counts.fresh, 1)
   assert.equal(p.counts.ticked, 2)
   assert.equal(p.counts.brands, 2)

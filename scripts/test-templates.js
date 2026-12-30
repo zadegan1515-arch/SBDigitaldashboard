@@ -100,7 +100,7 @@ async function main() {
   assert.ok(outSubs.includes('LinkedIn') && outSubs.includes('Schedule') && outSubs.includes('Email stats'));
   await page.click('.tabs .nav-item[data-view="email-out"]');
   await page.waitForSelector('#email-out.active');
-  assert.deepEqual(await texts('#sub-tabs .nav-item'), ['Email', 'Instantly', 'Templates']);
+  assert.deepEqual(await texts('#sub-tabs .nav-item'), ['Email', 'Cold email outreach', 'Instantly', 'Templates']);
   assert.equal(await text('#sub-tabs .nav-item.active'), 'Email');
   assert.equal(await text('.tabs .nav-item.active[data-view="email-out"]'), 'Email', 'the Email top tab is lit');
   await page.click('#sub-tabs .nav-item[data-view="instantly"]');

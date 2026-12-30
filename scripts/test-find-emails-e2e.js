@@ -155,6 +155,32 @@ const ok = (name) => { n++; console.log('  ok — ' + name); };
     assert.equal(l.counts.tooNew, 0)
     ok('any time lets the fresh invite in');
 
+    // ---- Email → Cold email outreach (cold-list.ts) ----
+    let co = await data('coldEmailList')
+    const pile = (k) => co.people.filter(p => p.pile === k).map(p => p.contactId).sort()
+    assert.deepEqual([pile('ready'), pile('find'), pile('wait')], [['c_has', 'c_kim'], ['c_ann', 'c_bo', 'c_kay', 'c_sam', 'c_wd'], ['c_new']])
+    assert.deepEqual([co.counts.colleague, co.counts.noName, co.counts.uploaded, co.last], [1, 1, 0, null])
+    assert.equal(co.people.some(p => 'notes' in p), false, 'nobody’s notes go to the page')
+    const { links } = await data('coldBoardLinks', { ids: ['c_has', 'c_kim'] })
+    assert.match(links.c_has, /[?&]code=[A-Z0-9-]+&p=[A-Z0-9]{6}$/); assert.notEqual(links.c_has, links.c_kim)
+    assert.equal((await data('markInInstantly', { ids: ['c_has', 'c_kim', 'c_ann'] })).marked, 2, 'only people with an email')
+    co = await data('coldEmailList')
+    assert.deepEqual([pile('ready'), co.counts.uploaded, co.last.count, co.takeOut], [[], 2, 2, []])
+    assert.deepEqual((await data('noAnswerList')).ready, [], 'off the Instantly page’s list too')
+    await prisma.target.updateMany({ where: { contactId: 'c_has' }, data: { status: 'replied' } })
+    co = await data('coldEmailList')
+    assert.deepEqual(co.takeOut.map(p => [p.contactId, p.email, p.why]), [['c_has', 'Hal.Has@ColdCo.com', 'They answered on LinkedIn']])
+    assert.equal((await data('markInInstantly', { ids: ['c_has'], out: true })).marked, 1)
+    assert.deepEqual((await data('coldEmailList')).takeOut, [])
+    await prisma.target.updateMany({ where: { contactId: 'c_has' }, data: { status: 'sent' } })
+    await assert.rejects(data('undoMarkInInstantly', { at: 'x' }), /isn’t the last upload/)
+    assert.equal((await data('undoMarkInInstantly', { at: co.last.at })).removed, 2)
+    co = await data('coldEmailList')
+    assert.deepEqual([pile('ready'), co.last], [['c_has', 'c_kim'], null])
+    const back = await data('saveFoundEmails', { tool: 'Instantly', csv: csv([['Email', 'First Name', 'Last Name', 'Company Name', 'LinkedIn', 'Verification status'], ['ann.lee@coldco.com', 'Ann', 'Lee', 'Cold Co', '', 'verified'], ['kay@diageo.com', '', '', '', 'https://www.linkedin.com/in/c_kay', 'invalid']]) })
+    assert.deepEqual(back.lines.map(x => [x.contactId, x.action, x.why]), [['c_ann', 'save', 'Verified'], ['c_kay', 'invalid', 'Instantly says this address doesn’t work']])
+    ok('cold email outreach: the piles, board links, an upload marked, who to take out, Undo, and Instantly’s file read without our columns');
+
     // ---- Hunter's file ----
     const HEAD = ['First name', 'Last name', 'Company', 'Company website', 'SB brand', 'SB title', 'SB LinkedIn', 'SB id', 'Email address', 'Confidence score', 'Verification status'];
     const line = (id, first, last, brandName, email, status, score) => [first, last, brandName, '', brandName, 'Head of Partnerships', '', id, email, score == null ? '' : score, status || ''];

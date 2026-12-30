@@ -81,13 +81,13 @@ export function campaignView(c: Campaign) {
 // person's notes (find-emails.ts foundNote).
 export type EmailSource = 'verified' | 'unverified' | 'file' | 'onfile'
 export function emailSource(notes: unknown): EmailSource {
-  const lines = String(notes ?? '').split('\n').filter(l => /^Email added from Hunter’s file/.test(l.trim()))
+  const lines = String(notes ?? '').split('\n').filter(l => /^Email added from (Hunter|Instantly)’s file/.test(l.trim()))
   const last = lines[lines.length - 1]
   if (!last) return 'onfile'
   return /\(verified\)/.test(last) ? 'verified' : /\(not verified\)/.test(last) ? 'unverified' : 'file'
 }
 export const SOURCE_WORDS: Record<EmailSource, string> = {
-  verified: 'Verified by Hunter', unverified: 'Hunter couldn’t verify it', file: 'From Hunter’s file', onfile: 'Already on file',
+  verified: 'Verified by the email finder', unverified: 'The email finder couldn’t verify it', file: 'From an email finder’s file', onfile: 'Already on file',
 }
 
 export type PushPerson = {

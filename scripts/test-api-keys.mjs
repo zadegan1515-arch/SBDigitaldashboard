@@ -120,6 +120,7 @@ const MUST_BLOCK = [
   'sendApprovedEmails', 'sendEmailDraft', 'sendTestEmail', 'sendReplyEmail', 'sendEventInvite', 'approveAllDrafts', 'setSendingPaused',
   // Instantly (cold email) — its status read stays open
   'sendToInstantly', 'undoSendToInstantly', 'setInstantlyCampaign', 'setInstantlyHook', 'instantlySync', 'pushInstantlyTemplate', 'pullInstantlyTemplate', 'saveInstantlyFooter',
+  'markInInstantly', 'undoMarkInInstantly',
   // the ops mailbox
   'scanOps', 'listOps', 'getOpsItem', 'updateOpsItem', 'deleteOpsItem', 'replyOps', 'forwardOps', 'opsLinkOptions', 'getOpsStatus',
   // attendee records (rule 9)

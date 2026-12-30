@@ -406,7 +406,7 @@ const hkey = (h: string) => String(h ?? '').toLowerCase().replace(/[^a-z0-9]+/g,
 export function readFoundFile(text: string): FoundFile {
   const grid = parseCsv(text)
   const none: FoundFile = { rows: [], total: 0, empty: 0, cols: { email: null, status: null, score: null, id: null } }
-  if (grid.length < 2) return { ...none, error: 'That file has no rows — choose the .csv Hunter gave back.' }
+  if (grid.length < 2) return { ...none, error: 'That file has no rows — choose the .csv the email finder gave back.' }
   const head = grid[0].map(h => String(h ?? '').trim())
   const keys = head.map(hkey)
   const body = grid.slice(1)
@@ -415,7 +415,7 @@ export function readFoundFile(text: string): FoundFile {
   let iEmail = -1
   keys.forEach((k, i) => { if (/mail/.test(k) && hits[i] > 0 && (iEmail < 0 || hits[i] > hits[iEmail])) iEmail = i })
   if (iEmail < 0) hits.forEach((n, i) => { if (n > 0 && (iEmail < 0 || n > hits[iEmail])) iEmail = i })
-  if (iEmail < 0) return { ...none, total: body.length, error: 'No email addresses in that file. Choose the file Hunter gave back, not the one you uploaded to it.' }
+  if (iEmail < 0) return { ...none, total: body.length, error: 'No email addresses in that file. Choose the file the email finder gave back, not the one you uploaded to it.' }
   const iId = col(k => k === 'sbid')
   // Never one of our own columns ("SB status" says why someone is on the
   // list — it is not Hunter's verdict on the address).
@@ -495,6 +495,7 @@ export function planFoundEmails(file: FoundFile, ctx: {
   byKey?: Map<string, string>                  // findKey → contact id
   taken?: Map<string, { id: string; name: string; brandName: string }>   // an address already on file → whose
   stopHit?: (email: string, c: FoundContact) => string | null            // someone who doesn't want to continue has it
+  tool?: FinderTool                                                       // whose file it is
 }): FoundPlan {
   const hasStatus = !!file.cols.status
   const lines: FoundLine[] = []
@@ -517,7 +518,7 @@ export function planFoundEmails(file: FoundFile, ctx: {
     const cur = c.email ? cleanEmail(c.email) : ''
     if (cur === r.email) { put('same', 'Already saved'); continue }
     if (cur) { put('has', 'Already has ' + cur + ' — left as it is'); continue }
-    if (verdict === 'invalid') { put('invalid', 'Hunter says this address doesn’t work'); continue }
+    if (verdict === 'invalid') { put('invalid', (ctx.tool ?? 'Hunter') + ' says this address doesn’t work'); continue }
     const stop = ctx.stopHit?.(r.email, c)
     if (stop) { put('stopped', stop); continue }
     const other = ctx.taken?.get(r.email)
@@ -544,8 +545,9 @@ export function sigOf(parts: string[]): string {
 
 // The line a saved address leaves in the person's notes, and taking it
 // back out again on Undo.
-export const foundNote = (day: string, verdict: Verdict) =>
-  'Email added from Hunter’s file, ' + day + (verdict === 'valid' ? ' (verified)' : verdict === 'unverified' ? ' (not verified)' : '')
+export type FinderTool = 'Hunter' | 'Instantly'
+export const foundNote = (day: string, verdict: Verdict, tool: FinderTool = 'Hunter') =>
+  'Email added from ' + tool + '’s file, ' + day + (verdict === 'valid' ? ' (verified)' : verdict === 'unverified' ? ' (not verified)' : '')
 export function addNote(notes: string | null | undefined, line: string): string {
   return [String(notes ?? '').trim(), line].filter(Boolean).join('\n')
 }

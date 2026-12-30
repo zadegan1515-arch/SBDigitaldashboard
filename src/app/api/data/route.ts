@@ -59,13 +59,15 @@ import { samePeopleGroups, pickKeeper, mergeFields, targetBeats, pairKey as pers
 import {
   needEmailList, freshList, tallySpots, companyDomain, readFoundFile, planFoundEmails, findKey as findPersonKey, foundNote, addNote as addFoundNote, dropNote as dropFoundNote,
   cleanEmail as cleanFoundEmail, sigOf as findSig, FIND_MIN_DAYS, FRESH_PER_BRAND, FOUND_LAST_KEY, type FoundContact, type HunterRow, type FindRow, type FreshBrand, type BrandSpot,
+  type FinderTool,
 } from '@/lib/find-emails'
+import { MARKS_KEY as COLD_MARKS_KEY, cleanColdMarks, FIRST_CATEGORIES, lastMarked, planCold, type ColdMarks } from '@/lib/cold-list'
 import {
   coverage as emailCover, markNumbers, cleanMarks, addMark, cleanStaged, planStage, dropStaged, waiting as waitingSites,
   MARKS_KEY as COVER_MARKS_KEY, STAGED_KEY as SITES_STAGED_KEY, type CoverBrand, type Mark, type MarkWhy, type StagedState,
 } from '@/lib/email-coverage'
 import {
-  planPush, usesPlace, leadFor, campaignView, batchId, INSTANTLY_KEY_ENV, KEY_SCOPES as INSTANTLY_SCOPES,
+  planPush, usesPlace, pullBackWhy, WAIT_DAYS, PUSH_PER_BRAND, leadFor, campaignView, batchId, INSTANTLY_KEY_ENV, KEY_SCOPES as INSTANTLY_SCOPES,
   SYNC_KEY as INSTANTLY_SYNC_KEY, PUSH_LAST_KEY as INSTANTLY_PUSH_KEY, PUSH_MAX as INSTANTLY_PUSH_MAX,
   STATE_WORDS as INSTANTLY_STATE_WORDS, type PushPerson, type Campaign as InstantlyCampaign,
 } from '@/lib/instantly'
@@ -3313,6 +3315,22 @@ async function emailCoverageNow() {
     })
   }
   return { cover: emailCover(brands), brands: f.brands }
+}
+
+// Who was uploaded to Instantly by hand (cold-list.ts).
+async function readColdMarks(db: Pick<typeof prisma, 'setting'> = prisma): Promise<ColdMarks> {
+  const row = await db.setting.findUnique({ where: { key: COLD_MARKS_KEY } })
+  try { return cleanColdMarks(row ? JSON.parse(row.value) : null) } catch { return {} }
+}
+async function updateColdMarks<T>(fn: (marks: ColdMarks) => T): Promise<T> {
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${COLD_MARKS_KEY}))::text`
+    const marks = await readColdMarks(tx as any)
+    const res = fn(marks)
+    const value = JSON.stringify(marks)
+    await tx.setting.upsert({ where: { key: COLD_MARKS_KEY }, create: { key: COLD_MARKS_KEY, value }, update: { value } })
+    return res
+  })
 }
 
 // The numbers as they stand, kept as a line (email-coverage.ts marks): after
@@ -16665,6 +16683,8 @@ const handlers: Record<string, Handler> = {
     const handedIds = new Set((have.length ? await prisma.instantlyLead.findMany({
       where: { target: { contactId: { in: have.map(r => r.contactId) } } }, select: { target: { select: { contactId: true } } },
     }) : []).map(r => r.target.contactId))
+    // Uploaded to Instantly by hand (Email → Cold email outreach): the same.
+    for (const id of Object.keys(await readColdMarks())) handedIds.add(id)
     const ready = have.filter(r => !handedIds.has(r.contactId))
     return {
       minDays: days, perBrand: per, today: localDayKey(now),
@@ -16683,13 +16703,116 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  // ── Cold email outreach (Leo, Dec 30 2026) ──────────────────────────────
+  // Everyone invited on LinkedIn who never accepted or answered, ready for
+  // Instantly (cold-list.ts). The people are noAnswerList's own (group
+  // 'noaccept'), so a brand that answered, is in talks, said no or is set
+  // aside never shows. Read-only.
+  async coldEmailList() {
+    const now = new Date()
+    const [f, marks, stops] = await Promise.all([findEmailPeople({ minDays: 0, perBrand: 1, now }), readColdMarks(), loadStopIndex()])
+    const all = [...f.list.need, ...f.list.have]
+    const cold = all.filter(r => r.group === 'noaccept')
+    const [notes, leads, marked] = await Promise.all([
+      prisma.contact.findMany({ where: { id: { in: cold.map(r => r.contactId) } }, select: { id: true, notes: true } }),
+      prisma.instantlyLead.findMany({ select: { state: true, sentAt: true, target: { select: { contactId: true, brandId: true } } } }),
+      prisma.contact.findMany({
+        where: { id: { in: Object.keys(marks) } },
+        select: {
+          id: true, name: true, email: true, title: true, doNotContactAt: true, brandId: true,
+          brand: { select: { name: true, stoppedAt: true, passedAt: true, doNotEmail: true } },
+          targets: { select: { id: true, status: true, handDeclinedAt: true, callAt: true, callBookedAt: true } },
+        },
+      }),
+    ])
+    const inApi = new Set(leads.map(l => l.target.contactId))
+    const taken = new Map<string, number>()
+    for (const l of leads) if (usesPlace(l)) taken.set(l.target.brandId, (taken.get(l.target.brandId) ?? 0) + 1)
+    for (const [id, m] of Object.entries(marks)) if (!inApi.has(id)) taken.set(m.brandId, (taken.get(m.brandId) ?? 0) + 1)
+    const notesOf = new Map(notes.map(n => [n.id, n.notes]))
+    const plan = planCold(cold.filter(r => !inApi.has(r.contactId) && !marks[r.contactId]).map(r => ({
+      ...f.withCo(r), rank: buyerRank(r.title), notes: notesOf.get(r.contactId) ?? null,
+      stopped: !!stoppedMatch(stops, { brandId: r.brandId, name: r.name, linkedinUrl: r.linkedinUrl, email: r.email }),
+    })), { now, taken })
+    // Uploaded, and something happened since: to be taken out in Instantly by hand.
+    const answered = marked.length ? await prisma.target.findMany({
+      where: {
+        brandId: { in: [...new Set(marked.map(c => c.brandId))] },
+        OR: [{ status: { in: ['replied', 'converted', 'declined'] } }, { repliedAt: { not: null } }, { callAt: { not: null } }, { callBookedAt: { not: null } }, { emails: { some: { direction: 'in' } } }],
+      },
+      select: { id: true, brandId: true },
+    }) : []
+    const takeOut = marked.flatMap(c => {
+      const m = marks[c.id]
+      if (m.out || inApi.has(c.id)) return []
+      const t = c.targets[0]
+      const back = pullBackWhy({
+        state: 'waiting', handedEmail: m.email, emailNow: c.email, contactStopped: !!c.doNotContactAt, declined: !!t?.handDeclinedAt,
+        brandStopped: !!c.brand.stoppedAt, callBooked: !!(t?.callAt || t?.callBookedAt), status: t?.status ?? '',
+        brandArchived: !!c.brand.passedAt, brandNoEmail: c.brand.doNotEmail, brandAnswered: answered.some(a => a.brandId === c.brandId && a.id !== t?.id),
+      })
+      return back ? [{ contactId: c.id, name: c.name, email: m.email, brandId: c.brandId, brandName: c.brand.name, why: back.why }] : []
+    })
+    const last = lastMarked(marks)
+    const nameOf = new Map(marked.map(c => [c.id, c.name + ' (' + c.brand.name + ')']))
+    return {
+      today: localDayKey(now), waitDays: WAIT_DAYS, perBrand: PUSH_PER_BRAND, firstCategories: FIRST_CATEGORIES,
+      counts: {
+        ...plan.counts, uploaded: Object.keys(marks).length, noName: f.list.counts.noName,
+        // Invited, no accept — but a colleague accepted and Zach is still talking to them.
+        colleague: all.filter(r => r.group === 'working' && r.invitedAt).length,
+      },
+      people: plan.rows.map(({ notes: _n, stopped: _s, rank: _r, ...r }) => r),
+      takeOut, last: last ? { at: last.at, by: last.by, count: last.ids.length, names: last.ids.slice(0, 12).map(id => nameOf.get(id) ?? 'Someone since removed') } : null,
+    }
+  },
+
+  // Each person's own Show Board link, for the {{board_link}} column of the
+  // file: their brand's code (made now if it has none, as a send does).
+  async coldBoardLinks({ ids }: any = {}) {
+    const want = (Array.isArray(ids) ? ids : []).map(String).slice(0, 2000)
+    const people = await prisma.contact.findMany({ where: { id: { in: want } }, select: { id: true, brandId: true } })
+    const codes = await ensureBoardCodes([...new Set(people.map(p => p.brandId))])
+    const links: Record<string, string> = {}
+    for (const p of people) { const code = codes.get(p.brandId); if (code) links[p.id] = personBoardLink(sponsorBoardUrl(), code, p.id) }
+    return { links }
+  },
+
+  // "I uploaded them": off the list, so nobody goes in twice. out = someone
+  // was taken back out in Instantly by hand.
+  async markInInstantly({ ids, out = false, __user }: any = {}) {
+    const want = (Array.isArray(ids) ? ids : []).map(String).slice(0, 2000)
+    if (!want.length) throw new Error('Nobody is ticked')
+    const at = new Date().toISOString()
+    const people = out ? [] : await prisma.contact.findMany({ where: { id: { in: want }, email: { not: null } }, select: { id: true, brandId: true, email: true } })
+    const marked = await updateColdMarks(marks => {
+      let n = 0
+      if (out) { for (const id of want) if (marks[id] && !marks[id].out) { marks[id].out = at; n += 1 } }
+      else for (const p of people) if (!marks[p.id]) { marks[p.id] = { at, by: talksBy(__user), brandId: p.brandId, email: String(p.email) }; n += 1 }
+      return n
+    })
+    return { marked, out: !!out }
+  },
+  // The last upload marked, taken back: they're on the list again. The page
+  // names them first; `at` = the upload it showed.
+  async undoMarkInInstantly({ at }: any = {}) {
+    const removed = await updateColdMarks(marks => {
+      const last = lastMarked(marks)
+      if (!last || last.at !== String(at || '')) throw new Error('That isn’t the last upload any more — refresh and look again')
+      for (const id of last.ids) delete marks[id]
+      return last.ids.length
+    })
+    return { removed }
+  },
+
   // Hunter's file, brought back. Without confirm it only shows what would be
   // saved, line by line (rule 6). confirm + the preview's `expect` + the
   // ticked contact ids fills the email of each ticked person whose email is
   // still empty — never over an address already there, never for someone
   // who said they don't want to continue, never an address that's already
   // somebody else's. One transaction; Undo = undoFoundEmails (the last file).
-  async saveFoundEmails({ csv, ids, confirm = false, expect, __user }: any) {
+  async saveFoundEmails({ csv, ids, confirm = false, expect, tool: from, __user }: any) {
+    const tool: FinderTool = from === 'Instantly' ? 'Instantly' : 'Hunter'
     const file = readFoundFile(String(csv ?? ''))
     if (file.error) throw new Error(file.error)
     // A row without our "SB id" column: matched to the list by profile link, else name + brand.
@@ -16736,7 +16859,7 @@ const handlers: Record<string, Handler> = {
     const taken = new Map<string, { id: string; name: string; brandName: string }>()
     for (const h of holders) if (h.email && !taken.has(cleanFoundEmail(h.email))) taken.set(cleanFoundEmail(h.email), { id: h.id, name: h.name, brandName: h.brand.name })
     const plan = planFoundEmails(file, {
-      contacts, bySlug, byKey, taken,
+      contacts, bySlug, byKey, taken, tool,
       stopHit: (email, c) => {
         const hit = stoppedMatch(stops, { brandId: c.brandId, name: c.name, linkedinUrl: c.linkedinUrl, email })
         return hit ? stopWords({ name: hit.name, at: hit.at }) : null
@@ -16755,7 +16878,7 @@ const handlers: Record<string, Handler> = {
     await prisma.$transaction(async tx => {
       for (const l of todo) {
         const id = l.contactId as string
-        const note = foundNote(day, l.verdict)
+        const note = foundNote(day, l.verdict, tool)
         // Only while the field is still empty: an address typed in since stays.
         const r = await tx.contact.updateMany({
           where: { id, OR: [{ email: null }, { email: '' }] },
@@ -16768,7 +16891,7 @@ const handlers: Record<string, Handler> = {
         await tx.setting.upsert({ where: { key: FOUND_LAST_KEY }, create: { key: FOUND_LAST_KEY, value }, update: { value } })
       }
     }, { maxWait: 10000, timeout: 55000 })
-    if (saved.length) await coverMarkQuietly('file', 'After Hunter’s file — ' + nOf(saved.length, 'email') + ' saved', talksBy(__user))
+    if (saved.length) await coverMarkQuietly('file', 'After ' + tool + '’s file — ' + nOf(saved.length, 'email') + ' saved', talksBy(__user))
     return { applied: true, saved: saved.length, skipped: todo.length - saved.length, brands: new Set(saved.map(s => s.brandName)).size, ...summary }
   },
 
@@ -17016,11 +17139,14 @@ const handlers: Record<string, Handler> = {
       // Who earlier sends already took at these brands: they use up its places (PUSH_PER_BRAND).
       prisma.instantlyLead.findMany({
         where: { target: { brandId: { in: [...new Set(ready.map(r => r.brandId))] } } },
-        select: { state: true, sentAt: true, target: { select: { brandId: true } } },
+        select: { state: true, sentAt: true, target: { select: { brandId: true, contactId: true } } },
       }),
     ])
     const taken = new Map<string, number>()
     for (const o of out) if (usesPlace(o)) taken.set(o.target.brandId, (taken.get(o.target.brandId) ?? 0) + 1)
+    // …and the ones uploaded there by hand.
+    const inApi = new Set(out.map(o => o.target.contactId))
+    for (const [id, m] of Object.entries(await readColdMarks())) if (!inApi.has(id)) taken.set(m.brandId, (taken.get(m.brandId) ?? 0) + 1)
     // The campaigns as Instantly has them now: which still exist, which are running.
     let live: Map<string, ReturnType<typeof campaignView>> | null = null
     let error: string | null = null

@@ -19,7 +19,7 @@ const READ_NAMES = new Set(['claudeDay', 'dayRecap', 'weeklyScore', 'staleDeals'
   'boardCodeLookup', 'sponsorUrl', 'segmentsOverview', 'audienceEventStats', 'appVersion', 'researchList', 'planDayChoices', 'nextBestBrands',
   'staleInvites', 'repliedOverview', 'buyerCoverage', 'brandLookup', 'brandTimeline', 'brandStock', 'brandPlanLine', 'scheduleStamp',
   'suMatchQueue', 'sheetStatus', 'whoAmI', 'me', 'findDuplicates', 'sponsorReport', 'search', 'checkEmailReplies',
-  'weekBank', 'weekBankBrowse', 'reachedBrands', 'brandSupply', 'outreachTracker', 'talksLog', 'zachOverview', 'apiGuide', 'noAnswerList', 'instantlyStatus', 'emailCoverage'])
+  'weekBank', 'weekBankBrowse', 'reachedBrands', 'brandSupply', 'outreachTracker', 'talksLog', 'zachOverview', 'apiGuide', 'noAnswerList', 'coldEmailList', 'instantlyStatus', 'emailCoverage'])
 // Elizabeth's tab (rep-outreach.ts): its reads, and the opening of her day
 // (elToday makes the day's list by itself, like the page opening it).
 for (const fn of ['elToday', 'elWeek', 'elFollow', 'elResults', 'elBrand', 'elSearch', 'elTemplates']) READ_NAMES.add(fn)
@@ -88,7 +88,10 @@ export function actionText(fn: string, args: any, result: any): string | null {
     case 'importContacts': return `Added ${plural(Number(r.added ?? r.created ?? count(a.rows)) || 0, 'person', 'people')}${a.source ? ' (' + s(a.source, 20) + ')' : ''}`
     case 'reviewNewBrands': return `${a.action === 'archive' ? 'Archived' : 'Kept'} ${plural(count(a.ids), 'brand')} from New from LinkedIn`
     case 'saveHandTemplate': return `Saved the ${s(a.kind || 'email')} message template on Zach's list`
-    case 'saveFoundEmails': return `Saved ${plural(Number(r.saved) || 0, 'email')} from Hunter's file`
+    case 'saveFoundEmails': return `Saved ${plural(Number(r.saved) || 0, 'email')} from ${a.tool === 'Instantly' ? 'Instantly' : 'Hunter'}'s file`
+    case 'coldBoardLinks': return null
+    case 'markInInstantly': return Number(r.marked) ? `Marked ${plural(Number(r.marked), 'person', 'people')} as ${r.out ? 'taken out of' : 'uploaded to'} Instantly` : null
+    case 'undoMarkInInstantly': return `Put ${plural(Number(r.removed) || 0, 'person', 'people')} back on the cold email list`
     case 'saveBrandWebsites': return `Filled in the website of ${plural(Number(r.saved) || 0, 'brand')}`
     case 'undoBrandWebsites': return `Took back ${plural(Number(r.removed) || 0, 'website')} filled in from a list`
     case 'undoFoundEmails': return `Took back ${plural(Number(r.removed) || 0, 'email')} saved from Hunter's file`
