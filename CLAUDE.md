@@ -1344,7 +1344,13 @@ one API: `POST /api/data` with `{ fn, args }` dispatched from the `handlers` map
   in the middle** — it's the one place that knows who said stop — and it never sends: Instantly does, from a campaign Leo
   writes there. **Who can go** = the Hunter card's "Already have an email" (`noAnswerList.ready`: an address on file, never
   emailed, at a brand nobody answered from or one not reached out to yet) less anyone already handed over
-  (`counts.handed`) or stopped. **Review & send…** = `sendToInstantly({ perBrand })` (a preview, rule 6: every person,
+  (`counts.handed`) or stopped. **Two limits on the send list** (Leo, Dec 30 2026: "like a week" after the LinkedIn invite,
+  "start with 5 per brand", "Add both limits"; `planPush` in instantly.ts, so the preview and the send can't differ, whatever
+  the Hunter card's own wait and people-a-brand menus say): an invite still out and under `WAIT_DAYS` (7) days old waits
+  (action `wait`; a withdrawn one doesn't — `invitedAt` from find-emails.ts), and at most `PUSH_PER_BRAND` (5) people a brand
+  (action `cap`) — the ones who'd be ticked first, then the stronger title (`buyerRank`). Everyone already handed over there
+  counts, except a bounce or one taken out before being emailed (`usesPlace`). Review & send says how many each left out
+  (`#ins-wait`, `#ins-cap`) and names them under "left out". **Review & send…** = `sendToInstantly({ perBrand })` (a preview, rule 6: every person,
   where the address came from — `emailSource` reads the line Hunter's file left in their notes — ticked unless Hunter
   couldn't verify it, it's a shared inbox like info@, **or the brand isn't reached on LinkedIn yet** (group `fresh`: an
   email makes the brand "reached", and the LinkedIn queue only picks brands nobody has reached — so those are Leo's to

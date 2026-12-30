@@ -116,7 +116,7 @@ const plan = () => {
   }).filter((c) => c.people > 0);
   const byCategory = {};
   ready().forEach((r) => { byCategory[r.cat] = (byCategory[r.cat] || 0) + 1; });
-  return { lines, counts: { send: send.length, nocamp: lines.filter((l) => l.action === 'nocamp').length, handed: 0, bad: 0, stopped: 1, ticked: send.filter((r) => r.tick).length,
+  return { lines, counts: { send: send.length, nocamp: lines.filter((l) => l.action === 'nocamp').length, handed: 0, bad: 0, stopped: 1, wait: 2, cap: 1, ticked: send.filter((r) => r.tick).length,
     brands: new Set(send.map((r) => r.brandId)).size, fresh: send.filter((r) => r.group === 'fresh').length },
     expect: S.stale ? 'new' : 'abc', campaigns, byCategory, connected: true, error: null };
 };
@@ -502,6 +502,8 @@ async function main() {
   assert.match(await text('#ins-fresh'), /1 at brands not reached on LinkedIn yet start unticked: once Instantly emails a brand, the LinkedIn queue stops picking it by itself/);
   assert.deepEqual(await page.$$eval('#ins-groups .chip', (els) => els.map((e) => [e.textContent, e.classList.contains('active')])),
     [['Didn’t accept · 2 of 3', false], ['Accepted, then no response · 1 of 1', true], ['Not reached out to yet · 0 of 1', false]]);
+  assert.match(await text('#ins-wait'), /2 people left out for now — invited on LinkedIn less than 7 days ago/);
+  assert.match(await text('#ins-cap'), /1 person left out — at most 5 people a brand/);
   assert.match(await text('#ins-pv .fe-skip'), /1 left out/);
   assert.match(await text('#ins-pv .fe-skip'), /Sy Stop · Stopped Co Sy said they don’t want to continue/);
   assert.match(await text('#ins-pv .fe-foot:last-of-type'), /their own Show Board link go to Instantly/);

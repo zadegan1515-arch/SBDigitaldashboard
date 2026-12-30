@@ -157,6 +157,9 @@ export function brandIn(b: FindBrand): 'in' | 'off' | 'waiting' | 'no' {
 export type FindRow = {
   contactId: string; name: string; first: string; last: string; title: string | null; linkedinUrl: string | null; email: string | null
   brandId: string; brandName: string; category: string | null; group: FindGroup; lastAt: string | null; by: string | null
+  // When the invite went out, while it's still out (not accepted, not
+  // withdrawn): Instantly's send list waits on it (instantly.ts WAIT_DAYS).
+  invitedAt?: string | null
 }
 export type FindCounts = {
   need: number; needBrands: number; noaccept: number; quiet: number; working: number; fresh: number; held: number
@@ -227,6 +230,7 @@ export function needEmailList(brands: FindBrand[], opts: { minDays?: number; now
         contactId: id, name: String(p.name ?? '').trim(), first: nm?.first ?? '', last: nm?.last ?? '',
         title: p.title ?? null, linkedinUrl: p.linkedinUrl ?? null, email: p.email ? cleanEmail(p.email) : null,
         brandId: b.id, brandName: b.name, category: b.category ?? null, group, lastAt: p.lastAt ?? null, by: p.by ?? null,
+        invitedAt: own === 'noaccept' && p.label !== 'invite withdrawn' ? p.lastAt ?? null : null,
       }
       if (row.email) {
         if (p.emailedAt) { c.emailed += 1; n.emailed += 1 }

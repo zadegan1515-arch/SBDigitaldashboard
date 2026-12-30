@@ -227,6 +227,30 @@ t('a row that already ended is never taken out again', () => {
   for (const state of ['replied', 'bounced', 'unsubscribed', 'done', 'removed']) assert.equal(back({ state, contactStopped: true, brandStopped: true }), null, state)
 })
 
+t('a week after the LinkedIn invite: younger waits, a week old goes, no invite out never waits', () => {
+  const ago = d => new Date(NOW.getTime() - d * 864e5).toISOString()
+  const p = I.planPush([
+    person({ id: 'a', email: 'a@coldco.com', invitedAt: ago(2) }), person({ id: 'b', email: 'b@coldco.com', invitedAt: ago(6.5) }),
+    person({ id: 'c', email: 'c@coldco.com', invitedAt: ago(7) }), person({ id: 'd', email: 'd@coldco.com', invitedAt: null }),
+  ], { now: NOW })
+  assert.deepEqual(p.lines.map(l => l.action), ['wait', 'wait', 'send', 'send'])
+  assert.match(p.lines[0].why, /in 5 days$/); assert.match(p.lines[1].why, /in 1 day$/)
+  assert.deepEqual([p.counts.wait, p.counts.send, p.counts.ticked], [2, 2, 2])
+})
+t('five people a brand: the surest first, then the stronger title; earlier sends counted', () => {
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => person({ id, email: id + '@coldco.com', rank: i }))
+  const acts = p => p.lines.map(l => l.action + (l.tick ? '+' : '')).join(' ')
+  assert.equal(acts(I.planPush(six, { now: NOW })), 'cap send+ send+ send+ send+ send+', 'the weakest title is the one left out')
+  const shared = [...six.slice(0, 5), person({ id: 'z', email: 'info@coldco.com', rank: 9 })]
+  assert.equal(acts(I.planPush(shared, { now: NOW })), 'send+ send+ send+ send+ send+ cap', 'a shared inbox never takes a person’s place')
+  const b = six[0].brandId
+  const two = I.planPush(six, { now: NOW, taken: new Map([[b, 3]]) })
+  assert.equal(two.counts.send, 2); assert.match(two.lines[0].why, /3 already sent to Instantly/)
+  assert.equal(I.planPush(six, { now: NOW, taken: new Map([[b, 8]]) }).counts.send, 0)
+  assert.notEqual(two.sig, I.planPush(six, { now: NOW }).sig, 'a send in between makes the preview stale')
+  assert.deepEqual([{ state: 'waiting' }, { state: 'sent' }, { state: 'bounced', sentAt: NOW }, { state: 'removed' }, { state: 'removed', sentAt: NOW }].map(I.usesPlace), [true, true, false, false, true])
+})
+
 t('small things: the bounce note, a batch id, the scopes the key needs', () => {
   assert.equal(I.bounceNote('ann@coldco.com', 'Nov 17, 2026'), 'Email to ann@coldco.com bounced (Instantly, Nov 17, 2026)')
   const a = I.batchId(NOW), b = I.batchId(NOW)

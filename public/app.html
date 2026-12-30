@@ -22758,6 +22758,8 @@ function insRenderPv() {
       (running.length ? '<li id="ins-when">Running: ' + names(running) + ' — Instantly starts emailing on its next sending slot.</li>' : '') +
       (waiting.length ? '<li id="ins-notyet">Not started: ' + names(waiting) + ' — nothing goes out until you start ' + (waiting.length === 1 ? 'it' : 'them') + ' in Instantly.</li>' : '') +
       (missing.length ? '<li id="ins-missing">No campaign yet for ' + missing.map(function (c) { return esc(c.label) + ' (' + (c.people - c.canGo) + ')'; }).join(', ') + ' — create it above and they’ll show here.</li>' : '') +
+      (p.counts.wait ? '<li id="ins-wait">' + plural(p.counts.wait, 'person', 'people') + ' left out for now — invited on LinkedIn less than 7 days ago.</li>' : '') +
+      (p.counts.cap ? '<li id="ins-cap">' + plural(p.counts.cap, 'person', 'people') + ' left out — at most 5 people a brand go to Instantly, earlier sends counted.</li>' : '') +
       (unsure ? '<li id="ins-unsure">' + unsure + ' unticked — an address Hunter couldn’t verify, or a shared inbox like info@. Tick the ones you trust.</li>' : '') +
       (fresh ? '<li id="ins-fresh">' + fresh + ' at brands not reached on LinkedIn yet start unticked: once Instantly emails a brand, the LinkedIn queue stops picking it by itself. Tick the ones you’d rather email.</li>' : '') +
     '</ul>' +

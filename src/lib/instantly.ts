@@ -100,8 +100,19 @@ export type PushPerson = {
   // Instantly campaign that template lives in: null = that campaign isn't
   // set up yet, so they can't go; left out = no routing (one campaign).
   tpl?: string | null; tplLabel?: string | null; campaignId?: string | null
+  invitedAt?: string | null // a LinkedIn invite still out, and when it went (find-emails.ts)
+  rank?: number             // how strong the title is (queue-check.ts buyerRank)
 }
-export type PushAction = 'send' | 'handed' | 'bad' | 'stopped' | 'nocamp'
+// Leo, Dec 30 2026: a cold email waits a week after the LinkedIn invite, and
+// at most five people a brand go to Instantly — counting the ones already
+// handed over (usesPlace), so a second send never adds five more.
+export const WAIT_DAYS = 7
+export const PUSH_PER_BRAND = 5
+// Whether an earlier hand-over uses one of the brand's places: not one that
+// bounced, nor one taken back out before Instantly emailed them.
+export const usesPlace = (l: { state: string; sentAt?: Date | string | null }) =>
+  l.state !== 'bounced' && (l.state !== 'removed' || !!l.sentAt)
+export type PushAction = 'send' | 'handed' | 'bad' | 'stopped' | 'nocamp' | 'wait' | 'cap'
 export type PushLine = {
   targetId: string | null; contactId: string; name: string; title: string | null; brandId: string; brandName: string; email: string
   source: EmailSource; action: PushAction; why: string; tick: boolean; group: string | null
@@ -119,7 +130,13 @@ export const FRESH_GROUP = 'fresh'
 // that's Leo's call, brand by brand or the whole group. Lines are keyed by
 // the person (contactId): someone with no outreach row yet gets one when
 // they're sent (targetId null until then).
-export function planPush(people: PushPerson[]): PushPlan {
+// Left out by the two limits: an invite still out and younger than WAIT_DAYS
+// ('wait'), and people past the brand's PUSH_PER_BRAND ('cap'). The places go
+// to whoever would be ticked first, then the stronger title, then list order.
+// `taken` = how many of a brand's places earlier sends used.
+export function planPush(people: PushPerson[], opts: { now?: Date; taken?: Map<string, number> } = {}): PushPlan {
+  const now = (opts.now ?? new Date()).getTime()
+  const rankOf = new Map(people.map(p => [p.contactId, p.rank ?? 0]))
   const lines: PushLine[] = []
   const used = new Set<string>()
   for (const p of people) {
@@ -135,6 +152,12 @@ export function planPush(people: PushPerson[]): PushPlan {
     if (p.stopped) { put('stopped', p.stopped); continue }
     if (used.has(email)) { put('bad', 'Someone else on the list has this address'); continue }
     used.add(email)
+    const invited = p.invitedAt ? new Date(p.invitedAt).getTime() : NaN
+    const ready = invited + WAIT_DAYS * 864e5
+    if (ready > now) {
+      const left = Math.ceil((ready - now) / 864e5)
+      put('wait', 'Invited on LinkedIn less than ' + WAIT_DAYS + ' days ago — can go in ' + left + (left === 1 ? ' day' : ' days')); continue
+    }
     if (p.campaignId === null) { put('nocamp', 'No Instantly campaign for ' + (p.tplLabel || 'their template') + ' yet — set it up under Templates'); continue }
     const role = isRoleInbox(email)
     const free = !mailDomain(email)
@@ -145,7 +168,17 @@ export function planPush(people: PushPerson[]): PushPlan {
       : SOURCE_WORDS[source]) + (fresh ? ' · brand not reached on LinkedIn yet' : '')
     put('send', why, !role && source !== 'unverified' && !fresh)
   }
-  const counts = { send: 0, handed: 0, bad: 0, stopped: 0, nocamp: 0, ticked: 0, brands: 0, fresh: 0 } as PushPlan['counts']
+  const byBrand = new Map<string, PushLine[]>()
+  for (const l of lines) if (l.action === 'send') byBrand.set(l.brandId, [...(byBrand.get(l.brandId) ?? []), l])
+  for (const [brandId, mine] of byBrand) {
+    const taken = opts.taken?.get(brandId) ?? 0
+    const order = [...mine].sort((a, b) => Number(b.tick) - Number(a.tick) || (rankOf.get(b.contactId) ?? 0) - (rankOf.get(a.contactId) ?? 0))
+    for (const l of order.slice(Math.max(0, PUSH_PER_BRAND - taken))) {
+      l.action = 'cap'; l.tick = false
+      l.why = 'Past ' + PUSH_PER_BRAND + ' people at this brand' + (taken ? ' (' + taken + ' already sent to Instantly)' : '')
+    }
+  }
+  const counts = { send: 0, handed: 0, bad: 0, stopped: 0, nocamp: 0, wait: 0, cap: 0, ticked: 0, brands: 0, fresh: 0 } as PushPlan['counts']
   const brands = new Set<string>()
   for (const l of lines) {
     counts[l.action] += 1

@@ -65,7 +65,7 @@ import {
   MARKS_KEY as COVER_MARKS_KEY, STAGED_KEY as SITES_STAGED_KEY, type CoverBrand, type Mark, type MarkWhy, type StagedState,
 } from '@/lib/email-coverage'
 import {
-  planPush, leadFor, campaignView, batchId, INSTANTLY_KEY_ENV, KEY_SCOPES as INSTANTLY_SCOPES,
+  planPush, usesPlace, leadFor, campaignView, batchId, INSTANTLY_KEY_ENV, KEY_SCOPES as INSTANTLY_SCOPES,
   SYNC_KEY as INSTANTLY_SYNC_KEY, PUSH_LAST_KEY as INSTANTLY_PUSH_KEY, PUSH_MAX as INSTANTLY_PUSH_MAX,
   STATE_WORDS as INSTANTLY_STATE_WORDS, type PushPerson, type Campaign as InstantlyCampaign,
 } from '@/lib/instantly'
@@ -16983,7 +16983,9 @@ const handlers: Record<string, Handler> = {
   // (changed since → stale) sends them; someone with no outreach row yet gets
   // one first, next in line, so the LinkedIn queue's numbers don't move, and
   // everyone gets their own Show Board link (their brand's code, minted if it
-  // has none, + their key — board-key.ts) as the template's (BOARD). Only a
+  // has none, + their key — board-key.ts) as the template's (BOARD). Two
+  // limits hold here whatever the page asks for (instantly.ts planPush): a
+  // week after a LinkedIn invite, and five people a brand, all sends counted. Only a
   // signed-in person can: never a key, never Claude's token, never a cron.
   // Instantly emails them from there — a running campaign from its next
   // sending slot; the answer says which are.
@@ -17001,7 +17003,7 @@ const handlers: Record<string, Handler> = {
       .filter(r => r.group !== 'working')
       .map(r => (r.group === 'held' ? { ...r, group: 'fresh' as const } : r))
     const cids = ready.map(r => r.contactId)
-    const [contacts, stops, groupMap] = await Promise.all([
+    const [contacts, stops, groupMap, out] = await Promise.all([
       prisma.contact.findMany({
         where: { id: { in: cids } },
         select: {
@@ -17011,7 +17013,14 @@ const handlers: Record<string, Handler> = {
         },
       }),
       loadStopIndex(), groupCampaigns(prisma),
+      // Who earlier sends already took at these brands: they use up its places (PUSH_PER_BRAND).
+      prisma.instantlyLead.findMany({
+        where: { target: { brandId: { in: [...new Set(ready.map(r => r.brandId))] } } },
+        select: { state: true, sentAt: true, target: { select: { brandId: true } } },
+      }),
     ])
+    const taken = new Map<string, number>()
+    for (const o of out) if (usesPlace(o)) taken.set(o.target.brandId, (taken.get(o.target.brandId) ?? 0) + 1)
     // The campaigns as Instantly has them now: which still exist, which are running.
     let live: Map<string, ReturnType<typeof campaignView>> | null = null
     let error: string | null = null
@@ -17038,10 +17047,11 @@ const handlers: Record<string, Handler> = {
       people.push({
         targetId: t?.id ?? null, contactId: c.id, name: c.name, first: r.first, last: r.last, title: r.title, email: c.email, linkedinUrl: c.linkedinUrl,
         notes: c.notes, brandId: c.brandId, brandName: c.brand.name, website: c.brand.website, domain: r.domain, group: r.group,
+        invitedAt: r.invitedAt ?? null, rank: buyerRank(r.title),
         handed: !!t?.instantly, stopped, tpl, tplLabel: templateLabel(tpl), campaignId: goes ? groupMap[goes].id : null,
       })
     }
-    const plan = planPush(people)
+    const plan = planPush(people, { taken })
     // Per template: its campaign, whether it's running, how many could go.
     const campaigns = [...MAIN_KEYS, ...CATEGORY_KEYS.filter(c => !MAIN_KEYS.includes(c))].map(k => {
       const mine = plan.lines.filter(l => l.tpl === k && (l.action === 'send' || l.action === 'nocamp'))

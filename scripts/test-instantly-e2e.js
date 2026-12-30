@@ -753,6 +753,26 @@ const ok = (name) => { n++; console.log('  ok — ' + name); };
     assert.equal((await data(leo, 'instantlyStatus', {})).counts.opened, 0);
     ok('someone at a brand not reached yet goes when ticked: an outreach row (next in line), her category’s campaign, and her own Show Board link — opening it shows on the page as hers');
 
+    // 18b. The two limits: a week after the LinkedIn invite, five people a brand — earlier sends counted.
+    await brand('b_lim', 'Limit Co');
+    for (const i of [1, 2, 3, 4, 5, 6]) await mk('c_l' + i, 'b_lim', 'Lim Person' + 'abcdef'[i - 1], 'l' + i + '@limco.com', VER);
+    await mk('c_l7', 'b_lim', 'Lim Young', 'l7@limco.com', VER, { sentAt: D(2) });
+    const lim = async () => (await data(leo, 'sendToInstantly', {}));
+    pv = await lim();
+    let mineL = pv.lines.filter(l => l.brandName === 'Limit Co');
+    assert.deepEqual([mineL.filter(l => l.action === 'send').length, mineL.filter(l => l.action === 'cap').length], [5, 1]);
+    assert.equal(mineL.find(l => l.name === 'Lim Young').action, 'wait');
+    // Someone held back can't be sent by asking for them.
+    r = await call(leo, 'sendToInstantly', { ids: ['c_l7'], confirm: true, expect: pv.expect });
+    assert.equal(r.ok, false);
+    const five = await data(leo, 'sendToInstantly', { ids: mineL.map(l => l.contactId), confirm: true, expect: pv.expect });
+    assert.equal(five.sent, 5);
+    await prisma.target.update({ where: { id: 't_l7' }, data: { sentAt: D(8) } });
+    mineL = (await lim()).lines.filter(l => l.brandName === 'Limit Co');
+    assert.deepEqual(mineL.map(l => l.action), ['cap', 'cap'], 'the week is up, but the brand has had its five');
+    assert.match(mineL[0].why, /5 already sent to Instantly/);
+    ok('a LinkedIn invite waits a week before an email, and a brand gets five people in all, however many times Send is pressed');
+
     // 19. A bad key, a lapsed plan: said in words, nothing breaks.
     F.fail = 401;
     st = await data(leo, 'instantlyStatus', { live: true });
